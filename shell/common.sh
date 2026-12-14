@@ -30,7 +30,12 @@ if [ "$(uname -s)" = Darwin ]; then
         [ -d "$d" ] && PATH="$d:$PATH"
     done
     unset d
-    export PATH="/usr/local/bin:$PATH"
+    # Homebrew's own bin folder is deliberately not added here. Its installer
+    # puts `eval "$(brew shellenv)"` in ~/.zprofile, which sets it ahead of the
+    # system folders on either chip. The line that used to prepend
+    # /usr/local/bin dates from Intel Macs, where that was Homebrew; on Apple
+    # silicon Homebrew is /opt/homebrew, and the line put whatever other
+    # installers left in /usr/local/bin in front of it.
 fi
 
 #---------------------------------------------------------------------
@@ -39,14 +44,21 @@ fi
 # Make sure LS colors are set for dark/black background: directories in bold
 # cyan. GNU ls (Linux, or coreutils on the Mac) and BSD ls (stock macOS) take
 # different flags and different color variables, so ask the ls we actually have.
-if ls --color=auto -d / >/dev/null 2>&1; then
+# Only GNU ls answers --version. Accepting --color proves nothing: the ls of
+# current macOS accepts it as well, yet still reads LSCOLORS rather than
+# LS_COLORS, and with --color=auto it stays plain unless the terminal happens
+# to set COLORTERM. `command` looks past an ls alias that the machine's own rc
+# file may have made before sourcing this one.
+if command ls --version >/dev/null 2>&1; then
     command -v dircolors >/dev/null 2>&1 && eval "$(dircolors -b)"
     export LS_COLORS="${LS_COLORS:+$LS_COLORS:}di=01;36"
     alias ls='ls --color=auto'
 else
     export CLICOLOR=1
     export LSCOLORS=gxBxhxDxfxhxhxhxhxcxcx
-    alias ls='ls -GC'
+    # -G alone. The -C this alias used to carry forces columns into a pipe as
+    # well as onto the screen, so `ls | wc -l` counted rows of names.
+    alias ls='ls -G'
 fi
 
 #---------------------------------------------------------------------

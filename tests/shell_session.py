@@ -28,6 +28,7 @@ STARTUP_ERRORS = re.compile(
     r"bad option|unknown|not a valid|unmatched",
     re.IGNORECASE,
 )
+PATH_FRONT = "front-of-path"
 PROMPT = r"\(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\):\([^)\n]*\)\n(\((ins|cmd)\) )?[$#] "
 
 
@@ -35,7 +36,9 @@ class Shell:
     def __init__(self, argv):
         env = {
             "HOME": os.environ["HOME"],
-            "PATH": os.environ["PATH"],
+            # A made-up folder in front, to see what the repo puts ahead of
+            # the PATH it is given (the folder need not exist).
+            "PATH": f'{os.environ["HOME"]}/{PATH_FRONT}:{os.environ["PATH"]}',
             "TERM": "xterm-256color",
             "LANG": "C.UTF-8",
             # macOS prints an advert for zsh when its old bash starts.
@@ -52,6 +55,8 @@ class Shell:
             os.chdir(env["HOME"])
             os.execvpe(argv[0], argv, env)
         self.screen = ""  # cleaned output since the last expect()
+        self.raw = ""     # the same stretch with its color codes left in
+        self.last_raw = ""
 
     def _read(self, timeout):
         if not select.select([self.fd], [], [], timeout)[0]:
@@ -60,7 +65,9 @@ class Shell:
             data = os.read(self.fd, 65536)
         except OSError:
             return False
-        self.screen += NOISE.sub("", data.decode(errors="replace"))
+        text = data.decode(errors="replace")
+        self.raw += text
+        self.screen += NOISE.sub("", text)
         return bool(data)
 
     def expect(self, pattern, what, timeout=15):
@@ -71,6 +78,7 @@ class Shell:
                 while self._read(0.2):  # let the rest of the redraw arrive
                     pass
                 seen, self.screen = self.screen, ""
+                self.last_raw, self.raw = self.raw, ""
                 return seen
             if time.time() > deadline:
                 sys.exit(f"FAIL: {what}\n  waited for: {pattern}\n  screen: {self.screen[-600:]!r}")
@@ -134,11 +142,29 @@ def main():
 
     out = sh.run('alias grep ls; echo "E=$EDITOR L=$LOCAL_MARK D=$DOTFILES"', "END1")
     check("grep -E" in out, "grep is aliased to grep -E")
-    check(re.search(r"ls='?ls (--color=auto|-GC)", out), "ls is aliased with color for this system's ls")
+    check(re.search(r"ls='?ls (--color=auto|-G)'?$", out, re.MULTILINE), "ls is aliased with color for this system's ls")
     check(f"E=vim L=yes D={home}/dotfiles" in out, "EDITOR, ~/.shellrc.local and DOTFILES are set")
 
     out = sh.run("ls -d / >/dev/null && echo LS-WORKS", "END2")
     check("LS-WORKS" in out, "the ls alias runs")
+
+    # The alias must really color, with the color this repo chose, not merely
+    # carry a color flag. The ls of macOS accepts GNU's --color=auto but then
+    # ignores LS_COLORS, and stays plain unless the terminal sets COLORTERM
+    # (this test terminal, like Terminal.app, does not). GNU ls writes bold
+    # cyan as 01;36, BSD ls writes LSCOLORS' "g" as 36.
+    sh.run("ls -d /usr", "END3")
+    check(re.search(r"\x1b\[(01;)?36m/usr", sh.last_raw), "ls shows a directory in cyan on a terminal")
+
+    out = sh.run("ls -d /usr /bin | wc -l", "END4")
+    check(re.search(r"^\s*2\s*$", out, re.MULTILINE), "ls into a pipe gives one name per line")
+
+    # On an Apple-silicon Mac /usr/local/bin is not Homebrew, and putting it
+    # first hid Homebrew's programs behind other installers' leftovers.
+    out = sh.run('echo "P=$PATH"', "END5")
+    ahead = re.search(r"^P=(.*)$", out, re.MULTILINE).group(1).split(f"{home}/{PATH_FRONT}")[0]
+    extra = [d for d in ahead.split(":") if d and not d.endswith("/gnubin")]
+    check(not extra, "nothing but GNU coreutils is put ahead of the given PATH" + (": " + " ".join(extra) if extra else ""))
 
     sh.send("exit\r")
     print(f"  {name}: all checks passed")
