@@ -72,7 +72,7 @@ for name in $links; do
     src=$repo/config_files/$name
     dst=$HOME/.$name
     if [ -L "$dst" ] && [ "$(readlink "$dst")" = "$src" ]; then
-        say "~/.$name is already linked"
+        say "Already linked: ~/.$name"
         continue
     fi
     say "Linking ~/.$name -> $src"

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # bash settings. The machine's own ~/.bashrc sources this file with one line
 # (makelink.sh adds it); the repo never replaces ~/.bashrc, because the
 # distribution's copy carries things worth keeping (history, completion).
@@ -8,6 +9,7 @@ case $- in *i*) ;; *) return ;; esac
 
 DOTFILES=$(cd "${BASH_SOURCE[0]%/*}/.." && pwd)
 export DOTFILES
+# shellcheck source=shell/common.sh
 . "$DOTFILES/shell/common.sh"
 
 # Force bash to check the terminal's row/column size after each command before prompt is displayed
@@ -29,4 +31,5 @@ PS2="->"
 shopt -q login_shell && echo -e "Welcome back Mr.Schooley\n"
 
 # This machine's own settings and anything private. Last, so it can override.
+# shellcheck source=/dev/null
 [ -r ~/.shellrc.local ] && . ~/.shellrc.local

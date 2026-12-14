@@ -1,0 +1,112 @@
+#!/bin/bash
+############################
+# tests/run.sh
+# Checks that this repo does what it promises, without touching the real home
+# folder: every case gets a new empty $HOME with a copy of the repo in it.
+# Run it by hand before a push (`tests/run.sh`); GitHub runs it on every push,
+# on Ubuntu and on macOS (.github/workflows/check.yml).
+#
+# What it covers:
+#   A. makelink.sh on a new machine: the dry run changes nothing, the real run
+#      links and adds the source line, a second run changes nothing.
+#   B. makelink.sh on a machine still on the pre-2026-12 layout.
+#   C. Real interactive bash and zsh sessions (tests/shell_session.py).
+#   D. A non-interactive shell that reads ~/.bashrc stays silent and gets no
+#      aliases, so scripts, scp and rsync are unaffected.
+#
+# Written for the bash 3.2 that macOS ships: no arrays, no ${var,,}.
+############################
+
+set -eu
+
+src=$(cd "$(dirname "$0")/.." && pwd -P)
+homes=""
+
+fail() { echo "FAIL: $*" >&2; exit 1; }
+ok()   { echo "  ok: $*"; }
+
+# A new empty home with the repo copied to ~/dotfiles. pwd -P because macOS
+# hands out temp folders through a symlink (/var -> /private/var).
+new_home() {
+    HOME=$(cd "$(mktemp -d)" && pwd -P)
+    export HOME
+    homes="$homes $HOME"
+    mkdir "$HOME/dotfiles"
+    (cd "$src" && tar -cf - --exclude .git .) | tar -xf - -C "$HOME/dotfiles"
+    cd "$HOME"
+}
+cleanup() { for h in $homes; do rm -rf "$h"; done; }
+trap cleanup EXIT
+
+# Everything makelink.sh may touch, as one checksum: names in the home folder,
+# where the links point, and the rc files' contents.
+state() {
+    (
+        cd "$HOME"
+        find . -mindepth 1 -maxdepth 1 ! -name dotfiles | sort
+        for l in .inputrc .vimrc .tmux.conf; do readlink "$l" 2>/dev/null || echo "no $l"; done
+        cat .bashrc .zshrc .bash_profile 2>/dev/null || true
+        ls -A1 dotfiles
+    ) | cksum
+}
+linked() { [ "$(readlink "$HOME/.$1")" = "$HOME/dotfiles/config_files/$1" ] || fail ".$1 is not linked into the repo"; }
+
+echo "A. A new machine"
+new_home
+printf '%s\n' '# the system bashrc' 'SYSTEM_BASHRC=kept' > .bashrc
+printf '%s\n' '# the system profile' > .profile
+before=$(state)
+./dotfiles/makelink.sh -n >/dev/null
+[ "$(state)" = "$before" ] || fail "the dry run changed something"
+ok "the dry run changes nothing"
+./dotfiles/makelink.sh >/dev/null
+linked inputrc; linked vimrc; linked tmux.conf
+ok "inputrc, vimrc and tmux.conf are linked"
+grep -q 'SYSTEM_BASHRC=kept' .bashrc || fail "the machine's own .bashrc lost its contents"
+[ "$(grep -c 'shell/bash.sh' .bashrc)" = 1 ] || fail ".bashrc should have exactly one source line"
+ok "the machine's .bashrc is kept and gains one line"
+[ ! -e .bash_profile ] || fail ".bash_profile was created although .profile exists"
+[ ! -e .dotfiles-backup ] || fail "a backup was made although nothing was replaced"
+after=$(state)
+./dotfiles/makelink.sh >/dev/null
+[ "$(state)" = "$after" ] || fail "a second run changed something"
+ok "a second run changes nothing"
+
+echo "C. Interactive shells (in the home from A)"
+echo 'export LOCAL_MARK=yes' > .shellrc.local
+python3 "$src/tests/shell_session.py" bash
+if command -v zsh >/dev/null 2>&1; then
+    [ "$(grep -c 'shell/zsh.sh' .zshrc)" = 1 ] || fail ".zshrc should have exactly one source line"
+    python3 "$src/tests/shell_session.py" zsh
+else
+    echo "  zsh is not installed here: skipped"
+fi
+
+echo "D. A non-interactive shell"
+out=$(bash -c '. ~/.bashrc; alias | wc -l' 2>&1 | tr -d ' ')
+[ "$out" = 0 ] || fail "a non-interactive shell printed something or got aliases: $out"
+ok "silent, no aliases"
+
+echo "B. A machine on the old layout"
+new_home
+ln -s "$HOME/dotfiles/config_files/bashrc" .bashrc          # dangling: the file is gone from the repo
+ln -s "$HOME/dotfiles/config_files/bash_profile" .bash_profile
+ln -s "$HOME/dotfiles/config_files/dir_colors" .dir_colors
+ln -s /somewhere/else/tmux.conf .tmux.conf
+echo '" my old vimrc' > .vimrc
+echo 'export FROM_PRIVATE=yes' > dotfiles/bashrc.private
+./dotfiles/makelink.sh >/dev/null
+[ ! -L .bashrc ] || fail "the old .bashrc link is still there"
+[ -f .bashrc ] || fail "no new .bashrc was created"
+[ ! -L .bash_profile ] || fail "the old .bash_profile link is still there"
+grep -q 'bashrc' .bash_profile || fail ".bash_profile should be a small file that reads .bashrc"
+[ ! -L .dir_colors ] || fail "the old .dir_colors link is still there"
+ok "old links to bashrc, bash_profile and dir_colors are gone; small rc files take their place"
+linked vimrc; linked tmux.conf
+grep -q 'my old vimrc' .dotfiles-backup/*/.vimrc || fail "the replaced .vimrc was not backed up"
+ok "a real .vimrc is backed up before it is replaced"
+grep -q 'FROM_PRIVATE=yes' .shellrc.local || fail "bashrc.private was not moved to ~/.shellrc.local"
+[ ! -e dotfiles/bashrc.private ] || fail "bashrc.private is still inside the repo"
+ok "bashrc.private moved out of the repo to ~/.shellrc.local"
+
+echo "All checks passed."

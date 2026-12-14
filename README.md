@@ -14,6 +14,7 @@ Began from http://blog.smalleycreative.com/tutorials/using-git-and-github-to-man
 | `shell/bash.sh`, `shell/zsh.sh` | Prompt, vi keys and other per-shell settings | One line added to the machine's own `~/.bashrc` / `~/.zshrc` |
 | `makelink.sh` | Makes the links and adds the lines | Run by hand |
 | `provisioning/` | macOS only: Homebrew package list, system defaults | Run by hand |
+| `tests/`, `.github/workflows/check.yml` | Checks of the install script and of real bash and zsh sessions | Run by GitHub on every push, on Ubuntu and macOS |
 
 The machine's own `~/.bashrc` and `~/.zshrc` are never replaced, only given one
 line, because the system's copies carry history, completion and whatever
@@ -48,6 +49,20 @@ git push
 ```
 
 On the other machines: `git pull`, and `./makelink.sh` if a file was added.
+
+## Checks
+
+`tests/run.sh` tries everything in throwaway home folders and never touches the
+real one: the install on a new machine and on an old-layout machine, then a
+real bash and zsh session (prompt, vi keys, aliases). GitHub runs it on every
+push on Ubuntu and macOS, together with `shellcheck`; a red mark on a commit
+means do not pull it onto a machine yet.
+
+## What does not belong here
+
+This repo is public. No keys, tokens or passwords; no host names or addresses;
+nothing about an employer. Those go in `~/.shellrc.local` on the machine they
+concern.
 
 ## Moving a machine from the old layout (before 2026-12-13)
 

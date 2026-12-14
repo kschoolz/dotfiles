@@ -1,4 +1,8 @@
+# shellcheck shell=sh
 # Settings shared by bash and zsh on every machine.
+#
+# The line above makes the checker read this file as plain sh, which is what
+# keeps bash-only or zsh-only syntax out of it.
 #
 # Sourced by shell/bash.sh and shell/zsh.sh, which set $DOTFILES first. Nothing
 # here may be bash-only or zsh-only, and nothing may depend on which machine

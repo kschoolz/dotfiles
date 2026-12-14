@@ -1,0 +1,43 @@
+# Runs on every push: the install script and real bash and zsh sessions, on
+# Ubuntu and on macOS, plus shellcheck. A red mark on a commit means a machine
+# that pulls it may get a broken shell.
+name: check
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# The checks only read the repo.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install zsh and shellcheck (Ubuntu)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh shellcheck
+
+      - name: Shell versions
+        run: bash --version | head -1; zsh --version; python3 --version
+
+      - name: Syntax
+        run: |
+          for f in makelink.sh tests/run.sh shell/bash.sh shell/common.sh provisioning/*.sh; do bash -n "$f"; done
+          zsh -n shell/zsh.sh
+
+      - name: shellcheck (Ubuntu)
+        if: runner.os == 'Linux'
+        run: shellcheck makelink.sh tests/run.sh shell/bash.sh shell/common.sh provisioning/brew-install.sh
+
+      - name: Tests
+        run: tests/run.sh
