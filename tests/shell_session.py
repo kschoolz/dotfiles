@@ -40,6 +40,12 @@ class Shell:
             "LANG": "C.UTF-8",
             # macOS prints an advert for zsh when its old bash starts.
             "BASH_SILENCE_DEPRECATION_WARNING": "1",
+            # Debian and Ubuntu's system-wide zshrc sets up completion, and on
+            # GitHub's Ubuntu machines that stops with a question ("insecure
+            # directories ... continue [y]?") because of how their folders are
+            # owned. This is the switch that system file offers to skip it;
+            # completion is not what these checks are about.
+            "skip_global_compinit": "1",
         }
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
