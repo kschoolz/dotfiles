@@ -1,3 +1,15 @@
+# Readline: the command line of bash and of every other program that uses
+# readline (python, psql, sqlite3, ...). zsh does not read this file.
+#
+# A personal inputrc stops readline from reading the system one, so pull it in
+# first. macOS has no /etc/inputrc; readline skips an include it cannot find.
+$include /etc/inputrc
+
 # Set terminal readline mode to Vi-mode
 set editing-mode vi
-set keymap vi-command
+
+# Ctrl-L is not bound while typing in vi mode; put clear-screen back.
+$if mode=vi
+set keymap vi-insert
+"\C-l": clear-screen
+$endif

@@ -1,1 +1,5 @@
+# Machine-local and private files never belong in this public repo
+*.private
+*.local
+# Backups made by the pre-2026-12 makelink.sh; new backups go to ~/.dotfiles-backup
 dotfiles_old/
