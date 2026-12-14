@@ -16,6 +16,21 @@ bindkey -v
 # 1/100 s) is the same wait the inputrc gives readline.
 KEYTIMEOUT=5
 
+# The emacs keys worth having while typing. zsh's vi insert mode drops them:
+# Ctrl-R only redraws the line, Ctrl-A and Ctrl-E type nothing useful.
+bindkey '^R' history-incremental-search-backward
+bindkey '^A' beginning-of-line
+bindkey '^E' end-of-line
+# As in vi itself, zsh's vi mode will not delete back past the point where
+# insert mode was entered, so after Esc and i, Backspace and Ctrl-W stop dead
+# in the middle of the line. These two have no such limit.
+bindkey '^W' backward-kill-word
+bindkey '^?' backward-delete-char
+# k and j in command mode: with something already typed, walk only the history
+# lines that start with the same word.
+bindkey -M vicmd 'k' up-line-or-search
+bindkey -M vicmd 'j' down-line-or-search
+
 #---------------------------------------------------------------------
 # Prompt: (host):(time):(directory), then (ins) or (cmd) and the $ on a line of its own
 #---------------------------------------------------------------------

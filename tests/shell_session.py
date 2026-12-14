@@ -140,9 +140,24 @@ def main():
     sh.expect(r"^aZb$", "Left arrow in insert mode")
     print("  ok: arrow keys work in insert mode")
 
-    out = sh.run('alias grep ls; echo "E=$EDITOR L=$LOCAL_MARK D=$DOTFILES"', "END1")
+    # zsh's vi insert mode has no Ctrl-A and stops Backspace at the point
+    # where insert mode was entered; shell/zsh.sh puts both right. (readline,
+    # and so bash, never had the Backspace limit.)
+    if name == "zsh":
+        sh.send("two\x01echo one \r")
+        sh.expect(r"^one two$", "Ctrl-A goes to the start of the line in insert mode")
+        print("  ok: Ctrl-A goes to the start of the line in insert mode")
+        sh.send("echo abX")
+        sh.send("\x1b", pause=0.3)
+        sh.send("a")
+        sh.send("\x7fc\r")
+        sh.expect(r"^abc$", "Backspace deletes text typed before the last Esc")
+        print("  ok: Backspace deletes text typed before the last Esc")
+
+    out = sh.run('alias grep ls ll; echo "E=$EDITOR L=$LOCAL_MARK D=$DOTFILES"', "END1")
     check("grep -E" in out, "grep is aliased to grep -E")
     check(re.search(r"ls='?ls (--color=auto|-G)'?$", out, re.MULTILINE), "ls is aliased with color for this system's ls")
+    check("ll='ls -la'" in out, "ll is aliased to ls -la")
     check(f"E=vim L=yes D={home}/dotfiles" in out, "EDITOR, ~/.shellrc.local and DOTFILES are set")
 
     out = sh.run("ls -d / >/dev/null && echo LS-WORKS", "END2")

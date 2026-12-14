@@ -65,6 +65,9 @@ fi
 # Aliases
 #---------------------------------------------------------------------
 alias bk="cd .."
+# Both go through the ls alias above, so they are colored the same way.
+alias ll='ls -la'
+alias l.='ls -d .*'     # hidden files only
 # Extended regular expressions by default. `grep -E` is what `egrep` was;
 # GNU grep now calls the egrep command obsolete.
 alias grep="grep -E --color=auto"
