@@ -1,5 +1,5 @@
 # Readline: the command line of bash and of every other program that uses
-# readline (python, psql, sqlite3, ...). zsh does not read this file.
+# readline (psql, sqlite3, gdb, ...). zsh does not read this file.
 #
 # A personal inputrc stops readline from reading the system one, so pull it in
 # first. macOS has no /etc/inputrc; readline skips an include it cannot find.
@@ -7,6 +7,21 @@ $include /etc/inputrc
 
 # Set terminal readline mode to Vi-mode
 set editing-mode vi
+
+# Show which vi mode the line is in, in front of the prompt's last line:
+# (ins) while typing, (cmd) in yellow after Esc. \1 and \2 bracket the color
+# codes so readline leaves them out of the line's width; the quotes keep the
+# trailing space. The marker appears in every readline program (psql, sqlite3,
+# ...), which are in vi mode as well, so each string ends by resetting color.
+set show-mode-in-prompt on
+set vi-ins-mode-string "\1\e[01;37m\2(ins)\1\e[0m\2 "
+set vi-cmd-mode-string "\1\e[01;33m\2(cmd)\1\e[0m\2 "
+
+# Esc is also the first byte of the arrow keys, so readline waits to see what
+# follows before acting on it: 500 ms by default, which is how long the marker
+# would lag behind Esc. 50 ms is still far longer than a terminal takes to
+# send an arrow key.
+set keyseq-timeout 50
 
 # Ctrl-L is not bound while typing in vi mode; put clear-screen back.
 $if mode=vi

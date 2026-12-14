@@ -17,13 +17,12 @@ shopt -s checkwinsize
 #---------------------------------------------------------------------
 # Prompt: (host):(time):(directory), then the $ on a line of its own
 #---------------------------------------------------------------------
-# Every color code sits inside \[ \] so bash leaves it out of the prompt's
-# width; one unbalanced bracket makes long command lines wrap over themselves.
-if [ "$(uname -s)" = Darwin ]; then
-    PS1='\[\e[01;36m\](\h)\[\e[01;37m\]:\[\e[01;31m\](\D{%F %T})\[\e[01;35m\]:\[\e[01;33m\](\w)\[\e[01;37m\]\n\$ \[\e[00m\]'
-else
-    PS1='\[\e[0;94m\](\h)\[\e[01;37m\]:\[\e[01;31m\](\@)\[\e[01;35m\]:\[\e[01;33m\](\w)\[\e[01;37m\]\n\$ \[\e[00m\]'
-fi
+# The same on every machine. Every color code sits inside \[ \] so bash leaves
+# it out of the prompt's width; one unbalanced bracket makes long command lines
+# wrap over themselves. The (ins)/(cmd) marker in front of the $ is not here:
+# readline draws it at the start of the last line (config_files/inputrc,
+# show-mode-in-prompt), which is why the $ sets its own color after the \n.
+PS1='\[\e[01;36m\](\h)\[\e[01;37m\]:\[\e[01;31m\](\D{%F %T})\[\e[01;35m\]:\[\e[01;33m\](\w)\n\[\e[01;37m\]\$ \[\e[00m\]'
 PS2="->"
 
 # Login shells only (a new terminal on the Mac, an ssh session on Linux)
