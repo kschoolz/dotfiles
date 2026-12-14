@@ -14,6 +14,8 @@
 #   D. A non-interactive shell that reads ~/.bashrc stays silent and gets no
 #      aliases, so scripts, scp and rsync are unaffected.
 #   E. makelink.sh -u takes off exactly what the install added.
+#   F. bi writes the Brewfile with the Homebrew this machine has (skipped
+#      where there is no Homebrew).
 #
 # Written for the bash 3.2 that macOS ships: no arrays, no ${var,,}.
 ############################
@@ -142,5 +144,30 @@ gone=$(state)
 ./dotfiles/makelink.sh -u >/dev/null
 [ "$(state)" = "$gone" ] || fail "a second undo changed something"
 ok "a second undo changes nothing"
+
+echo "F. bi (brew install, then rewrite the Brewfile)"
+if command -v brew >/dev/null 2>&1; then
+    # Homebrew changes its options between versions (7 made --describe an
+    # error), and bi is the one place here that depends on them. So run bi's
+    # real `brew bundle dump` against the real Homebrew, behind a stand-in
+    # brew that turns `install` into nothing and passes everything else on.
+    new_home
+    rm -f dotfiles/Brewfile
+    real_brew=$(command -v brew)
+    mkdir bin
+    printf '%s\n' '#!/bin/sh' '[ "$1" = install ] && exit 0' "exec '$real_brew' \"\$@\"" > bin/brew
+    chmod +x bin/brew
+    out=$(
+        PATH=$HOME/bin:$PATH
+        DOTFILES=$HOME/dotfiles
+        export HOMEBREW_NO_AUTO_UPDATE=1      # a check should not update Homebrew
+        . "$DOTFILES/provisioning/brew-install.sh"
+        bi a-package-that-is-not-installed 2>&1
+    ) || fail "bi failed: $out"
+    [ -s dotfiles/Brewfile ] || fail "bi ran but wrote no Brewfile"
+    ok "bi writes \$DOTFILES/Brewfile"
+else
+    echo "  Homebrew is not installed here: skipped"
+fi
 
 echo "All checks passed."

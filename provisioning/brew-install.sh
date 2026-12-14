@@ -6,4 +6,8 @@
 # package list into the clone. The Mac whose packages the Brewfile records opts
 # in with one line in its ~/.shellrc.local:
 #     . "$DOTFILES/provisioning/brew-install.sh"
-bi() { brew install "$@" && brew bundle dump --force --describe --file="$DOTFILES/Brewfile"; }
+#
+# No --describe: Homebrew now writes each package's description as a comment
+# without being asked, and since version 7 it refuses the switch with an error,
+# which left the Brewfile unwritten after every install.
+bi() { brew install "$@" && brew bundle dump --force --file="$DOTFILES/Brewfile"; }
