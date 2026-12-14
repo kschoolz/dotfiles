@@ -153,9 +153,14 @@ if command -v brew >/dev/null 2>&1; then
     # brew that turns `install` into nothing and passes everything else on.
     new_home
     rm -f dotfiles/Brewfile
-    real_brew=$(command -v brew)
+    REAL_BREW=$(command -v brew)
+    export REAL_BREW
     mkdir bin
-    printf '%s\n' '#!/bin/sh' '[ "$1" = install ] && exit 0' "exec '$real_brew' \"\$@\"" > bin/brew
+    cat > bin/brew <<'STAND_IN'
+#!/bin/sh
+[ "$1" = install ] && exit 0
+exec "$REAL_BREW" "$@"
+STAND_IN
     chmod +x bin/brew
     out=$(
         PATH=$HOME/bin:$PATH
