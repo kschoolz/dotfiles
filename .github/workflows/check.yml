@@ -23,12 +23,19 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install zsh and shellcheck (Ubuntu)
+      # fzf and zoxide are optional for the dotfiles; installed here so that
+      # their setup is tested. Ubuntu's fzf is old enough to take the fallback
+      # path, Homebrew's is current.
+      - name: Install zsh, shellcheck, fzf and zoxide (Ubuntu)
         if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh shellcheck
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh shellcheck fzf zoxide
+
+      - name: Install fzf and zoxide (macOS)
+        if: runner.os == 'macOS'
+        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install fzf zoxide
 
       - name: Shell versions
-        run: bash --version | head -1; zsh --version; python3 --version
+        run: bash --version | head -1; zsh --version; python3 --version; git --version; fzf --version; zoxide --version
 
       - name: Syntax
         run: |

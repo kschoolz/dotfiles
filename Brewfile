@@ -5,6 +5,8 @@ tap "qmk/qmk", trusted: true
 brew "curl"
 # Device firmware update based USB programmer for Atmel chips
 brew "dfu-programmer"
+# Command-line fuzzy finder written in Go
+brew "fzf"
 # GitHub command-line tool
 brew "gh"
 # Interpreted, interactive, object-oriented programming language
@@ -31,6 +33,8 @@ brew "starship"
 brew "tmux"
 # Executes a program periodically, showing output fullscreen
 brew "watch"
+# Shell extension to navigate your filesystem faster
+brew "zoxide"
 # CLI for the Claude Platform
 cask "anthropics/tap/ant", trusted: true
 # Markdown editor

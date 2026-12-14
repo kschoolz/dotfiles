@@ -32,36 +32,92 @@ bindkey -M vicmd 'k' up-line-or-search
 bindkey -M vicmd 'j' down-line-or-search
 
 #---------------------------------------------------------------------
-# Prompt: (host):(time):(directory), then (ins) or (cmd) and the $ on a line of its own
+# History: long, dated, and written as it happens (the twin of bash.sh's)
+#---------------------------------------------------------------------
+# macOS sets HISTFILE in /etc/zshrc; Debian and Ubuntu set none, and zsh then
+# saves no history at all.
+HISTFILE=${HISTFILE:-$HOME/.zsh_history}
+HISTSIZE=100000
+SAVEHIST=100000
+setopt extended_history          # store when each command ran
+setopt hist_ignore_dups          # not a line that repeats the one before it
+setopt hist_ignore_space         # not a line that starts with a space
+# Each command is written when it finishes, so a closed window loses nothing.
+# Not share_history: Up-arrow stays this window's own history.
+setopt inc_append_history_time
+# zsh's `history` hides the dates it stores; -i shows them. As always in zsh,
+# `history` is the last 16, `history 1` everything, `history -50` the last 50.
+alias history='fc -il'
+
+#---------------------------------------------------------------------
+# Tools, where they are installed (see bash.sh for what they do)
+#---------------------------------------------------------------------
+if (( $+commands[zoxide] )); then
+    eval "$(zoxide init zsh)"
+fi
+# After the bindkey lines above, so that fzf's Ctrl-R replaces the plain one
+# when fzf is installed and the plain one remains when it is not.
+if (( $+commands[fzf] )); then
+    FZF_ALT_C_COMMAND=           # no Alt-C: it is Esc then c, see bash.sh
+    if _dp_fzf=$(fzf --zsh 2>/dev/null) && [[ -n $_dp_fzf ]]; then
+        eval "$_dp_fzf"
+    elif [[ -r /usr/share/doc/fzf/examples/key-bindings.zsh ]]; then
+        . /usr/share/doc/fzf/examples/key-bindings.zsh
+    fi
+    unset _dp_fzf
+    bindkey -M viins -r '\ec' 2>/dev/null
+    bindkey -M vicmd -r '\ec' 2>/dev/null
+fi
+
+#---------------------------------------------------------------------
+# Prompt: (host):(time):(directory):(git branch) [exit code], then (ins) or
+# (cmd) and the $ on a line of its own
 #---------------------------------------------------------------------
 # The same as bash's. (ins)/(cmd) says which vi mode the line is in: zsh calls
 # the function below when a line starts and whenever the mode changes, and it
 # redraws the prompt. %{ %} marks a raw color code as zero-width, like \[ \].
+# The cursor says the same thing a second way: a thin bar while typing, a
+# block after Esc.
 vi_mode='(ins)'
 function zle-line-init zle-keymap-select {
     if [[ $KEYMAP == vicmd ]]; then
         vi_mode=$'%{\e[01;33m%}(cmd)%{\e[01;37m%}'
+        print -n '\e[2 q'
     else
         vi_mode='(ins)'
+        print -n '\e[6 q'
     fi
     zle reset-prompt
 }
 zle -N zle-line-init
 zle -N zle-keymap-select
 
-# The time is taken once, when the prompt first appears. Written into PROMPT
-# directly it would jump forward at every mode change, because each redraw
-# works the prompt out again.
 autoload -Uz add-zsh-hook
-_dotfiles_prompt_time() { print -P -v prompt_time '%D{%F %T}' }
-add-zsh-hook precmd _dotfiles_prompt_time
+# Before each prompt. The time is taken here, once: written into PROMPT
+# directly it would jump forward at every mode change, because each redraw
+# works the prompt out again. The git branch comes from common.sh; a % in a
+# branch name is doubled, because zsh reads % in prompt text as a command.
+_dotfiles_precmd() {
+    print -P -v prompt_time '%D{%F %T}'
+    _dotfiles_git_info
+    _dp_git=${_dp_git//\%/%%}
+}
+add-zsh-hook precmd _dotfiles_precmd
+# Before each command runs: hand the cursor back as the terminal's own, so
+# that vim, less or ssh do not start out with the thin bar.
+_dotfiles_preexec() { print -n '\e[0 q' }
+add-zsh-hook preexec _dotfiles_preexec
 
+# %(?..X) shows X only when the last command failed; %? is its exit code.
 setopt prompt_subst
-PROMPT=$'%B%F{cyan}(%m)%F{white}:%F{red}(${prompt_time})%F{magenta}:%F{yellow}(%~)%F{white}\n${vi_mode} %(!.#.$) %f%b'
+PROMPT=$'%B%F{cyan}(%m)%F{white}:%F{red}(${prompt_time})%F{magenta}:%F{yellow}(%~)%F{white}${_dp_git:+:}%F{green}${_dp_git}%F{red}%(?.. [%?])%F{white}\n${vi_mode} %(!.#.$) %f%b'
 PS2="->"
 
 # Login shells only (a new terminal on the Mac, an ssh session on Linux)
 [[ -o login ]] && print "Welcome back Mr.Schooley\n"
 
 # This machine's own settings and anything private. Last, so it can override.
-[ -r ~/.shellrc.local ] && . ~/.shellrc.local
+# if/fi so that a missing file does not leave exit code 1 for the first prompt.
+if [ -r ~/.shellrc.local ]; then
+    . ~/.shellrc.local
+fi

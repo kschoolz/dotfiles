@@ -9,13 +9,14 @@ $include /etc/inputrc
 set editing-mode vi
 
 # Show which vi mode the line is in, in front of the prompt's last line:
-# (ins) while typing, (cmd) in yellow after Esc. \1 and \2 bracket the color
+# (ins) while typing, (cmd) in yellow after Esc. The cursor says it a second
+# way: \e[6 q makes it a thin bar, \e[2 q a block. \1 and \2 bracket the
 # codes so readline leaves them out of the line's width; the quotes keep the
 # trailing space. The marker appears in every readline program (psql, sqlite3,
 # ...), which are in vi mode as well, so each string ends by resetting color.
 set show-mode-in-prompt on
-set vi-ins-mode-string "\1\e[01;37m\2(ins)\1\e[0m\2 "
-set vi-cmd-mode-string "\1\e[01;33m\2(cmd)\1\e[0m\2 "
+set vi-ins-mode-string "\1\e[6 q\e[01;37m\2(ins)\1\e[0m\2 "
+set vi-cmd-mode-string "\1\e[2 q\e[01;33m\2(cmd)\1\e[0m\2 "
 
 # Esc is also the first byte of the arrow keys, so readline waits to see what
 # follows before acting on it: 500 ms by default, which is how long the marker

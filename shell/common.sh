@@ -71,12 +71,53 @@ alias l.='ls -d .*'     # hidden files only
 # Extended regular expressions by default. `grep -E` is what `egrep` was;
 # GNU grep now calls the egrep command obsolete.
 alias grep="grep -E --color=auto"
-alias tree='tree -CR'
+alias tree='tree -C'
 [ "$(uname -s)" = Linux ] && alias network-restart="sudo systemctl restart NetworkManager"
 
 #---------------------------------------------------------------------
 # Functions
 #---------------------------------------------------------------------
+# _dotfiles_git_info sets _dp_git for the prompt: "(branch)" inside a git repo,
+# "(branch*)" when tracked files have uncommitted changes, empty elsewhere.
+# bash.sh and zsh.sh call it before each prompt, so it is one git process and
+# no other: `git status` in its machine-readable form reports the branch and
+# the changes together. Untracked files are not looked for; in a big folder
+# that is the slow part, and a new file is not yet a change to anything.
+#
+# On a Mac without Apple's developer tools, /usr/bin/git is a stub that opens
+# an "install the tools?" window every time it runs, which here would be at
+# every prompt. So the check is skipped there until the tools exist.
+_dp_git_ok=
+if command -v git >/dev/null 2>&1; then
+    if [ "$(uname -s)" != Darwin ] || [ "$(command -v git)" != /usr/bin/git ] || xcode-select -p >/dev/null 2>&1; then
+        _dp_git_ok=1
+    fi
+fi
+_dotfiles_git_info() {
+    _dp_git=
+    [ -n "$_dp_git_ok" ] || return 0
+    # GIT_OPTIONAL_LOCKS=0: only look, so a prompt never holds the repo's lock
+    # while a real git command in another window wants it.
+    _dp_out=$(GIT_OPTIONAL_LOCKS=0 git status --porcelain=v2 --branch --untracked-files=no 2>/dev/null) || return 0
+    _dp_dirty=
+    _dp_oid=
+    while IFS= read -r _dp_line; do
+        case $_dp_line in
+            "# branch.oid "*)  _dp_oid=${_dp_line#"# branch.oid "} ;;
+            "# branch.head "*) _dp_git=${_dp_line#"# branch.head "} ;;
+            "#"*) ;;
+            ?*) _dp_dirty='*' ;;
+        esac
+    done <<EOF
+$_dp_out
+EOF
+    # No branch checked out (a rebase, a tag): show the commit's first 7 characters.
+    if [ "$_dp_git" = "(detached)" ]; then
+        _dp_git=${_dp_oid%"${_dp_oid#???????}"}
+    fi
+    _dp_git="($_dp_git$_dp_dirty)"
+    unset _dp_out _dp_line _dp_oid _dp_dirty
+}
 
 #---------------------------------------------------------------------
 # Other

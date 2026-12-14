@@ -16,6 +16,25 @@ Began from http://blog.smalleycreative.com/tutorials/using-git-and-github-to-man
 | `provisioning/` | macOS only: Homebrew package list, system defaults | Run by hand |
 | `tests/`, `.github/workflows/check.yml` | Checks of the install script and of real bash and zsh sessions | Run by GitHub on every push, on Ubuntu and macOS |
 
+## What it gives a terminal
+
+- **Vi keys on the command line**, in bash and zsh. `(ins)` or `(cmd)` in front
+  of the `$` and the cursor's shape (thin bar, block) show the mode.
+- **One prompt everywhere:** `(host):(date time):(folder):(git branch) [exit code]`,
+  then the `$` on its own line. The branch appears inside a git repo, with a
+  `*` when tracked files have uncommitted changes; the exit code only after a
+  command that failed.
+- **History:** 100,000 commands, each with its date (`history`), written as it
+  happens so closing a window loses nothing. A command typed after a leading
+  space is not recorded. bash keeps it in `~/.bash_history_long` (see
+  `shell/bash.sh` for why not `~/.bash_history`).
+- **Where `fzf` is installed:** Ctrl-R searches the history in a filterable
+  list, Ctrl-T picks a file.
+- **Where `zoxide` is installed:** `z part-of-a-name` jumps to a folder visited
+  before; `zi` picks from a list.
+- **Aliases:** `ll`, `l.` (hidden files), `bk` (up one folder), `grep` with
+  extended regular expressions, colored `ls` and `tree`.
+
 The machine's own `~/.bashrc` and `~/.zshrc` are never replaced, only given one
 line, because the system's copies carry history, completion and whatever
 installers have added.

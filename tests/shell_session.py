@@ -16,12 +16,13 @@ import os
 import pty
 import re
 import select
+import shutil
 import subprocess
 import sys
 import time
 
 # Color codes, cursor movement and carriage returns: noise for our purposes.
-NOISE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b[=>]|\r")
+NOISE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[=>]|\r")
 # Text that should never appear while a shell starts up.
 STARTUP_ERRORS = re.compile(
     r"command not found|No such file or directory|syntax error|parse error|"
@@ -29,7 +30,10 @@ STARTUP_ERRORS = re.compile(
     re.IGNORECASE,
 )
 PATH_FRONT = "front-of-path"
-PROMPT = r"\(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\):\([^)\n]*\)\n(\((ins|cmd)\) )?[$#] "
+# (host):(date time):(dir), then optionally :(git branch) and [exit code].
+PROMPT = r"\(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\):\([^)\n]*\)(:\([^)\n]*\))?( \[\d+\])?\n(\((ins|cmd)\) )?[$#] "
+# The last line of a prompt, to anchor what the first line ends with.
+LAST = r"\n(\((ins|cmd)\) )?[$#] "
 
 
 class Shell:
@@ -93,7 +97,17 @@ class Shell:
         of quotes inside it so that only its output, not the echo of the typed
         line, matches."""
         self.send(f'{command}; echo {marker[0]}""{marker[1:]}\r')
-        return self.expect(rf"^{marker}$", f"output of: {command}")
+        # Up to the next prompt, so that the following step starts from a
+        # known place and never mistakes this prompt for its own.
+        return self.expect(rf"^{marker}\n[\s\S]*?{PROMPT}", f"output of: {command}")
+
+    def wait_exit(self, timeout=10):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            self._read(0.05)
+            if os.waitpid(self.pid, os.WNOHANG)[0]:
+                return
+        sys.exit("FAIL: the shell did not exit")
 
 
 def check(condition, what):
@@ -120,8 +134,10 @@ def main():
     sh = Shell([name, "-i"])
     start = sh.expect(PROMPT, "the prompt appears: (host):(date time):(dir), then $")
     check(not STARTUP_ERRORS.search(start), f"no error while {name} starts")
+    check(not re.search(r"\[\d+\]\n", start), "the first prompt shows no exit code")
     if marker:
         check("(ins) " in start, "prompt shows (ins)")
+        check("\x1b[6 q" in sh.last_raw, "the cursor is a thin bar while typing")
 
     # Vi keys: Esc must stay in command mode for more than one command.
     sh.send("echo one two")
@@ -129,6 +145,7 @@ def main():
     if marker:
         sh.expect(r"\(cmd\)", "Esc switches the marker to (cmd)")
         print("  ok: Esc switches the marker to (cmd)")
+        check("\x1b[2 q" in sh.last_raw, "the cursor is a block after Esc")
     for key in "bbiX":
         sh.send(key)
     sh.send("\r")
@@ -181,7 +198,85 @@ def main():
     extra = [d for d in ahead.split(":") if d and not d.endswith("/gnubin")]
     check(not extra, "nothing but GNU coreutils is put ahead of the given PATH" + (": " + " ".join(extra) if extra else ""))
 
+    # Prompt extras. The exit code of a failed command, and nothing after a
+    # command that worked.
+    sh.send("false\r")
+    sh.expect(r" \[1\]" + LAST, "a failed command puts [1] on the next prompt")
+    print("  ok: a failed command puts [1] on the next prompt")
+    sh.send("true\r")
+    sh.expect(r"\)" + LAST, "a command that worked clears it")
+    print("  ok: a command that worked clears it")
+
+    # The git branch, a * once a tracked file has changed, nothing outside.
+    if shutil.which("git"):
+        # One folder per shell: bash and zsh are tested in the same home.
+        sh.send(f"mkdir repo-{name} && cd repo-{name} && git init -q -b trunk\r")
+        sh.expect(rf"\(~/repo-{name}\):\(trunk\)" + LAST, "inside a git repo the prompt shows :(branch)")
+        print("  ok: inside a git repo the prompt shows :(branch)")
+        sh.send("echo x > f && git add f\r")
+        sh.expect(r":\(trunk\*\)" + LAST, "an uncommitted change adds *")
+        print("  ok: an uncommitted change adds *")
+        sh.send("cd ~\r")
+        sh.expect(r":\(~\)" + LAST, "outside a repo the branch is gone")
+        print("  ok: outside a repo the branch is gone")
+
+    # fzf, where installed: Ctrl-R is its history search in insert mode, and
+    # Alt-C (Esc then c, which vi mode needs for itself) is not bound.
+    # fzf can be installed without the setup our files load: it must either
+    # print it itself (newer fzf) or ship it as Debian's package does. Some
+    # container images strip that file along with all documentation.
+    fzf_setup = shutil.which("fzf") and (
+        subprocess.run(["fzf", f"--{name}"], capture_output=True).returncode == 0
+        or os.path.exists(f"/usr/share/doc/fzf/examples/key-bindings.{name}"))
+    if fzf_setup:
+        if name == "bash":
+            out = sh.run("bind -m vi-insert -X 2>/dev/null; bind -m vi-insert -s", "END6")
+            check(re.search(r'\\C-r".*fzf', out), "Ctrl-R is fzf's history search")
+            check('"\\ec"' not in out, "fzf's Alt-C is not bound")
+        else:
+            out = sh.run("bindkey -M viins '^R'; bindkey -M viins '^[c'", "END6")
+            check(re.search(r'"\^R" fzf', out), "Ctrl-R is fzf's history search")
+            check(re.search(r'"\^\[c" undefined-key', out), "fzf's Alt-C is not bound")
+    else:
+        print("  fzf, or its shell setup, is not installed here: skipped")
+
+    # zoxide, where installed: z jumps to a folder visited before.
+    if shutil.which("zoxide"):
+        sh.run("cd /usr", "END7")
+        sh.run("cd /", "END8")
+        out = sh.run("z usr; pwd", "END9")
+        check(re.search(r"^/usr$", out, re.MULTILINE), "z jumps to a folder visited before")
+        sh.run("cd ~", "END10")
+    else:
+        print("  zoxide is not installed here: skipped")
+
+    # History. A line that starts with a space must stay out of it.
+    sh.send(" echo hidden-from-history\r")
+    sh.expect(r"^hidden-from-history$", "a command typed after a space runs")
     sh.send("exit\r")
+    sh.wait_exit()
+    histfile = f"{home}/.bash_history_long" if name == "bash" else f"{home}/.zsh_history"
+    with open(histfile, errors="replace") as f:
+        history = f.read()
+    check("echo Xone two" in history, "commands are saved to the history file")
+    check("hidden-from-history" not in history, "a command typed after a space is not saved")
+    dated = r"^#\d{10}$" if name == "bash" else r"^: \d{10}:\d+;"
+    check(re.search(dated, history, re.MULTILINE), "the history file records when each command ran")
+
+    if name == "bash":
+        # tests/run.sh left 30 old lines in ~/.bash_history and a system
+        # bashrc that, like Ubuntu's, sets HISTFILESIZE=2000.
+        check("echo old 30" in history, "the first run starts from the existing ~/.bash_history")
+        with open(histfile, "a") as f:
+            f.writelines(f"echo filler {n}\n" for n in range(5000))
+        again = Shell(["bash", "-i"])
+        again.expect(PROMPT, "a second bash starts")
+        again.send("exit\r")
+        again.wait_exit()
+        with open(histfile, errors="replace") as f:
+            lines = sum(1 for _ in f)
+        check(lines >= 5000, f"a long history survives the system bashrc's 2000-line limit ({lines} lines)")
+
     print(f"  {name}: all checks passed")
 
 

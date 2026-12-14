@@ -56,8 +56,10 @@ linked() { [ "$(readlink "$HOME/.$1")" = "$HOME/dotfiles/config_files/$1" ] || f
 
 echo "A. A new machine"
 new_home
-printf '%s\n' '# the system bashrc' 'SYSTEM_BASHRC=kept' > .bashrc
+# Like Ubuntu's: it sets a small history limit before our line is reached.
+printf '%s\n' '# the system bashrc' 'SYSTEM_BASHRC=kept' 'HISTSIZE=1000' 'HISTFILESIZE=2000' > .bashrc
 printf '%s\n' '# the system profile' > .profile
+i=1; while [ "$i" -le 30 ]; do echo "echo old $i"; i=$((i + 1)); done > .bash_history
 before=$(state)
 ./dotfiles/makelink.sh -n >/dev/null
 [ "$(state)" = "$before" ] || fail "the dry run changed something"
