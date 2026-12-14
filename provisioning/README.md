@@ -16,7 +16,13 @@ brew bundle cleanup # show whats installed but missing from brewfile
 
 ### Automatically
 
-`brew-install.sh` defines `bi`, a `brew install` that rewrites the Brewfile afterwards. On a Mac with brew the shell loads it at startup (`shell/common.sh`), and `$DOTFILES` is set there too.
+`brew-install.sh` defines `bi`, a `brew install` that rewrites the Brewfile afterwards. It is opt-in, so that only the Mac whose packages the Brewfile records ever writes it. On that Mac, add this line to `~/.shellrc.local`:
+
+```sh
+. "$DOTFILES/provisioning/brew-install.sh"
+```
+
+and from then on:
 
 ```sh
 bi ripgrep

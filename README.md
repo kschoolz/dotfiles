@@ -31,10 +31,36 @@ git clone https://github.com/kschoolz/dotfiles.git    # or git@github.com:kschoo
 `makelink.sh -n` shows what it would do without doing it. Running it again is
 harmless. Any file it replaces is moved to `~/.dotfiles-backup/<time>/`.
 
+To take it off a machine again: `~/dotfiles/makelink.sh -u`. It removes the
+links and the lines the install added and nothing else, and says what is left
+(the clone, `~/.shellrc.local`, the backups).
+
 ## Settings for one machine only
 
 Put them in `~/.shellrc.local`. Both shells source it last, so it can override
 anything here. It is also the place for anything private: this repo is public.
+
+## On a machine that is not mine (an employer's laptop, a server)
+
+The same clone and the same command, with these rules:
+
+- **Read only.** Clone over plain HTTPS and never log in to my GitHub account
+  there. Without a login nothing can be pushed, so nothing of the employer's
+  can reach this public repo by accident. A change thought of there is typed
+  again at home.
+- **Everything about the employer stays outside the clone,** in
+  `~/.shellrc.local`. If it deserves version control, that is the employer's
+  git, not this repo.
+- **Read before pulling:** `git fetch`, then `git log -p ..origin/master`, then
+  `git merge`, and only a commit with a green check. Nothing here pulls by
+  itself or downloads anything when a shell starts, and it should stay so.
+- **Provisioning is not for these machines:** the Brewfile, `bi` and
+  `macos-defaults.sh` describe my own Mac.
+- **Leaving:** `makelink.sh -u`.
+- **No GitHub access:** copy the folder over; `makelink.sh` does not need git.
+- **Shared accounts, production, short-lived hosts:** install nothing; type
+  `set -o vi`.
+- The employer's rules come first. Ask before the first clone.
 
 ## Changing things
 

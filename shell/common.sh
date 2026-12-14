@@ -31,9 +31,6 @@ if [ "$(uname -s)" = Darwin ]; then
     done
     unset d
     export PATH="/usr/local/bin:$PATH"
-
-    # bi: `brew install` that also rewrites $DOTFILES/Brewfile (see provisioning/)
-    command -v brew >/dev/null 2>&1 && . "$DOTFILES/provisioning/brew-install.sh"
 fi
 
 #---------------------------------------------------------------------

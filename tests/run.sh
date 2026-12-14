@@ -13,6 +13,7 @@
 #   C. Real interactive bash and zsh sessions (tests/shell_session.py).
 #   D. A non-interactive shell that reads ~/.bashrc stays silent and gets no
 #      aliases, so scripts, scp and rsync are unaffected.
+#   E. makelink.sh -u takes off exactly what the install added.
 #
 # Written for the bash 3.2 that macOS ships: no arrays, no ${var,,}.
 ############################
@@ -108,5 +109,38 @@ ok "a real .vimrc is backed up before it is replaced"
 grep -q 'FROM_PRIVATE=yes' .shellrc.local || fail "bashrc.private was not moved to ~/.shellrc.local"
 [ ! -e dotfiles/bashrc.private ] || fail "bashrc.private is still inside the repo"
 ok "bashrc.private moved out of the repo to ~/.shellrc.local"
+
+echo "E. Undo (makelink.sh -u)"
+# The old-layout home from B is the harder case: the install created .bashrc
+# and .bash_profile itself there, so undo must remove them again.
+installed=$(state)
+./dotfiles/makelink.sh -n -u >/dev/null
+[ "$(state)" = "$installed" ] || fail "the dry run of the undo changed something"
+ok "the dry run of the undo changes nothing"
+rm .tmux.conf; echo '# my own tmux file' > .tmux.conf     # no longer ours: must survive
+./dotfiles/makelink.sh -u >/dev/null
+[ ! -L .vimrc ] || fail ".vimrc link was not removed"
+[ ! -L .inputrc ] || fail ".inputrc link was not removed"
+grep -q 'my own tmux file' .tmux.conf || fail "a .tmux.conf that is not our link was touched"
+[ ! -e .bashrc ] || fail "the .bashrc the install had created was not removed"
+[ ! -e .bash_profile ] || fail "the .bash_profile the install had created was not removed"
+[ ! -e .zshrc ] || fail "the .zshrc the install had created was not removed"
+[ -e .shellrc.local ] || fail "undo removed ~/.shellrc.local"
+[ -d dotfiles ] || fail "undo removed the clone"
+[ -d .dotfiles-backup ] || fail "undo removed the backups"
+ok "links and created rc files are gone; a foreign .tmux.conf, the local file, the clone and the backups stay"
+
+new_home
+printf '%s\n' '# the system bashrc' 'SYSTEM_BASHRC=kept' > .bashrc
+printf '%s\n' '# the system profile' > .profile
+cp .bashrc bashrc.before
+./dotfiles/makelink.sh >/dev/null
+./dotfiles/makelink.sh -u >/dev/null
+cmp -s .bashrc bashrc.before || fail "after install and undo the system .bashrc differs from before"
+ok "a system .bashrc is byte-for-byte as before after install and undo"
+gone=$(state)
+./dotfiles/makelink.sh -u >/dev/null
+[ "$(state)" = "$gone" ] || fail "a second undo changed something"
+ok "a second undo changes nothing"
 
 echo "All checks passed."

@@ -3,7 +3,11 @@
 # makelink.sh
 # Puts these dotfiles to work on this machine. Run it after a clone and after
 # any pull that adds a file; running it again changes nothing that is already
-# right. `./makelink.sh -n` only prints what it would do.
+# right.
+#
+#   ./makelink.sh        install
+#   ./makelink.sh -n     only print what would be done (also with -u)
+#   ./makelink.sh -u     undo: take the dotfiles off this machine again
 #
 # Two kinds of file, handled differently on purpose:
 #
@@ -19,6 +23,12 @@
 # Anything this script displaces is moved to ~/.dotfiles-backup/<time>/, never
 # deleted, and never into the repo: this repo is public, and a backed-up rc
 # file can hold things that must not be committed by a careless `git add`.
+#
+# -u exists so that leaving is as easy as arriving, which matters most on a
+# machine that is not ours (an employer's laptop, a server): it removes exactly
+# what the install added, recognised by the links' targets and by the marker
+# on the lines, and nothing else. It does not restore backups or delete the
+# clone; it says where they are.
 ############################
 
 set -u
@@ -29,7 +39,15 @@ backup=$HOME/.dotfiles-backup/$(date +%Y-%m-%d_%H%M%S)
 marker="# dotfiles repo (line added by makelink.sh)"
 
 dry=0
-[ "${1:-}" = "-n" ] && dry=1
+undo=0
+for arg in "$@"; do
+    case $arg in
+        -n) dry=1 ;;
+        -u) undo=1 ;;
+        *)  echo "usage: makelink.sh [-n] [-u]    -n: only print what would be done    -u: undo the install" >&2
+            exit 2 ;;
+    esac
+done
 
 say() { echo "$*"; }
 run() { if [ "$dry" = 1 ]; then echo "    would run: $*"; else "$@"; fi; }
@@ -58,6 +76,44 @@ set_aside() {   # move a file we are about to replace into the backup folder
     run mkdir -p "$backup"
     run mv "$1" "$backup/"
 }
+
+# Undo (-u): remove what an install added, then stop.
+remove_source_line() {   # $1 = rc file that may carry our marked line
+    if [ ! -f "$1" ] || ! grep -qF "$marker" "$1"; then
+        return 0
+    fi
+    say "Removing the dotfiles line from $1"
+    [ "$dry" = 1 ] && return 0
+    # $( ) also drops the blank line the install put in front of ours when it
+    # was the end of the file. Written back with > so a linked rc file stays a
+    # link and the file keeps its owner and mode.
+    rest=$(grep -vF "$marker" "$1")
+    if [ -z "$(printf '%s' "$rest" | tr -d '[:space:]')" ]; then
+        say "  it held nothing else (the install had created it): removed"
+        rm "$1"
+    else
+        printf '%s\n' "$rest" > "$1"
+    fi
+}
+if [ "$undo" = 1 ]; then
+    for name in $links; do
+        dst=$HOME/.$name
+        if [ -L "$dst" ] && [ "$(readlink "$dst")" = "$repo/config_files/$name" ]; then
+            say "Removing the link ~/.$name"
+            run rm "$dst"
+        elif [ -e "$dst" ] || [ -L "$dst" ]; then
+            say "Leaving ~/.$name alone: it is not a link into this repo"
+        fi
+    done
+    remove_source_line "$HOME/.bashrc"
+    remove_source_line "$HOME/.zshrc"
+    remove_source_line "$HOME/.bash_profile"
+    say "Done. Left in place, remove by hand if wanted:"
+    say "  $repo  (the clone)"
+    [ -e "$HOME/.shellrc.local" ] && say "  $HOME/.shellrc.local  (this machine's own settings)"
+    [ -d "$HOME/.dotfiles-backup" ] && say "  $HOME/.dotfiles-backup/  (files the install replaced; copy back any you want)"
+    exit 0
+fi
 
 # 1. Links left by the old layout, which linked whole rc files into the repo.
 for name in bashrc bash_profile zshrc dir_colors; do
@@ -110,8 +166,8 @@ fi
 # ~/.bash_profile would silently switch off an existing ~/.profile.
 if [ ! -e "$HOME/.bash_profile" ] && [ ! -e "$HOME/.bash_login" ] && [ ! -e "$HOME/.profile" ]; then
     say "Creating ~/.bash_profile so login shells read ~/.bashrc"
-    [ "$dry" = 1 ] || printf '%s\n' '#.bash_profile is executed for login shells' \
-        '[ -r ~/.bashrc ] && . ~/.bashrc' > "$HOME/.bash_profile"
+    # One marked line and nothing else, so that -u can tell the file is ours.
+    [ "$dry" = 1 ] || printf '[ -r ~/.bashrc ] && . ~/.bashrc  %s\n' "$marker" > "$HOME/.bash_profile"
 fi
 
 # 5. The private file used to sit inside the repo, one `git add .` from being
