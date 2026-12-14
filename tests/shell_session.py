@@ -231,7 +231,13 @@ def main():
     if fzf_setup:
         if name == "bash":
             out = sh.run("bind -m vi-insert -X 2>/dev/null; bind -m vi-insert -s", "END6")
-            check(re.search(r'\\C-r".*fzf', out), "Ctrl-R is fzf's history search")
+            # bash 4 and newer run fzf's function straight from the key. bash
+            # 3.2 (macOS) cannot, so fzf binds Ctrl-R in insert mode to a short
+            # detour through the emacs keys, and puts the real work there.
+            direct = re.search(r'\\C-r".*fzf', out)
+            detour = '"\\C-r": "\\C-z\\C-r\\C-z"' in out and re.search(
+                r'\\C-r".*fzf', sh.run("bind -m emacs-standard -s", "END6b"))
+            check(direct or detour, "Ctrl-R is fzf's history search")
             check('"\\ec"' not in out, "fzf's Alt-C is not bound")
         else:
             out = sh.run("bindkey -M viins '^R'; bindkey -M viins '^[c'", "END6")
