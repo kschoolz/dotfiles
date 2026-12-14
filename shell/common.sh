@@ -27,15 +27,6 @@ if [ "$(uname -s)" = Darwin ]; then
     done
     unset d
     export PATH="/usr/local/bin:$PATH"
-    [ -d "$HOME/Library/Python/3.6/bin" ] && export PATH="$HOME/Library/Python/3.6/bin:$PATH"
-
-    # Python's virtualenv and virtualenvwrapper, default python version python3
-    if [ -r /usr/local/bin/virtualenvwrapper.sh ]; then
-        export WORKON_HOME=$HOME/.virtualenvs
-        export PROJECT_HOME=$HOME/Devel
-        export VIRTUALENVWRAPPER_PYTHON=$(command -v python3)
-        . /usr/local/bin/virtualenvwrapper.sh
-    fi
 
     # bi: `brew install` that also rewrites $DOTFILES/Brewfile (see provisioning/)
     command -v brew >/dev/null 2>&1 && . "$DOTFILES/provisioning/brew-install.sh"
@@ -60,7 +51,6 @@ fi
 #---------------------------------------------------------------------
 # Aliases
 #---------------------------------------------------------------------
-alias cj="checkjob"
 alias bk="cd .."
 # Extended regular expressions by default. `grep -E` is what `egrep` was;
 # GNU grep now calls the egrep command obsolete.
