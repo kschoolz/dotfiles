@@ -139,6 +139,57 @@ EOF
     unset _dp_out _dp_line _dp_oid _dp_dirty
 }
 
+# tm enters a tmux session, starting it first if there is none by that name:
+# one session for each project, left running and come back to.
+#   tm         the session of the project I am in. Its name is the folder of
+#              the git repository around me, or the current folder outside
+#              one; in the home folder it is "main", the session the iTerm2
+#              profile "dotfiles tmux" opens. A new one starts at that folder.
+#   tm NAME    the session NAME; a new one starts in the current folder.
+# Inside tmux it moves this terminal over to that session (what prefix s does
+# from a list): tmux refuses to attach within itself, and a tmux inside a tmux
+# on one machine is no use anyway.
+#
+# The body is in ( ), a subshell, so its variables are gone when it ends;
+# this file is plain sh, which has no "local".
+tm() (
+    case $#,${1:-} in
+        0,) ;;
+        1,-* | 1,) echo "usage: tm [NAME]" >&2; return 2 ;;
+        1,*) ;;
+        *) echo "usage: tm [NAME]" >&2; return 2 ;;
+    esac
+    command -v tmux >/dev/null 2>&1 || { echo "tm: tmux is not installed" >&2; return 127; }
+    dir=$PWD
+    if [ $# -eq 1 ]; then
+        name=$1
+    else
+        # _dp_git_ok: see above; git may be the stub that opens a window.
+        if [ -n "$_dp_git_ok" ] && top=$(git rev-parse --show-toplevel 2>/dev/null) && [ -n "$top" ]; then
+            dir=$top
+        fi
+        case $dir in
+            "$HOME") name=main ;;
+            /) name=root ;;
+            *) name=${dir##*/} ;;
+        esac
+    fi
+    # tmux turns "." and ":" in a new session's name into "_", since both mean
+    # something where a session is named later. Done here as well, or
+    # "my.site" would be started as "my_site" and never found again.
+    name=$(printf '%s' "$name" | tr '.:' '__')
+    # "=" in front: this name exactly. Without it tmux also takes a session
+    # whose name only starts with these letters.
+    if ! tmux has-session -t "=$name" 2>/dev/null; then
+        tmux new-session -d -s "$name" -c "$dir" || return
+    fi
+    if [ -n "${TMUX:-}" ]; then
+        tmux switch-client -t "=$name"
+    else
+        tmux attach-session -t "=$name"
+    fi
+)
+
 #---------------------------------------------------------------------
 # Other
 #---------------------------------------------------------------------

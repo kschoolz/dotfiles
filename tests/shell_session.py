@@ -344,7 +344,87 @@ def main():
     pane.send("exit\r")
     pane.wait_exit()
 
+    if shutil.which("tmux") and shutil.which("git"):
+        tm_command(name, home)
+    else:
+        print("  tmux or git is not installed here: tm is not checked")
+
     print(f"  {name}: all checks passed")
+
+
+def tm_command(name, home):
+    """tm, typed at a real prompt, against a tmux of its own: TMUX_TMPDIR is
+    where tmux keeps its socket, so the sessions of whoever runs this are
+    neither seen nor touched. $SHELL makes the panes run the shell under
+    test, which is what has tm in it."""
+    env = {"TMUX_TMPDIR": f"{home}/tm-{name}", "SHELL": shutil.which(name)}
+    os.makedirs(env["TMUX_TMPDIR"], exist_ok=True)
+
+    def tmx(*args):
+        return subprocess.run(["tmux", *args], capture_output=True, text=True,
+                              env={**os.environ, **env}).stdout.strip()
+
+    def wait_for(what, done, timeout=20):
+        deadline = time.time() + timeout
+        while not done():
+            if time.time() > deadline:
+                sys.exit(f"FAIL: {what}\n  sessions: {tmx('list-sessions')!r}\n  screen: {sh.screen[-400:]!r}")
+            sh._read(0.1)
+
+    def type_in_pane(session, command):
+        # Wait for the pane's shell to be at its prompt, then type there.
+        wait_for(f"the shell in session {session} reaches its prompt",
+                 lambda: re.search(r"[$#] $", tmx("capture-pane", "-p", "-t", f"={session}:").rstrip("\n") + " "))
+        tmx("send-keys", "-t", f"={session}:", command, "Enter")
+
+    sh = Shell([name, "-i"], env)
+    try:
+        fcntl.ioctl(sh.fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
+        sh.expect(PROMPT, f"{name} starts for the tm checks")
+        out = sh.run("tm one two; echo status=$?", "ENDT1")
+        check("usage: tm" in out and "status=2" in out, "tm with two names explains itself and starts nothing")
+
+        # No name: the project is the git repository, even from a folder
+        # inside it, and a dot in its name is what tmux would make of it.
+        # (mkdir -p: bash and zsh are checked in the same home, one after the other.)
+        sh.run("git init -q proj/my.site && mkdir -p proj/my.site/sub && cd proj/my.site/sub", "ENDT2")
+        sh.send("tm\r")
+        wait_for("tm starts the project's session and attaches to it",
+                 lambda: tmx("list-sessions", "-F", "#{session_name} #{session_attached}") == "my_site 1")
+        where = tmx("display-message", "-p", "-t", "=my_site:", "#{pane_current_path}")
+        check(os.path.realpath(where) == os.path.realpath(f"{home}/proj/my.site"),
+              f"a session named after the repository starts at its top folder (it is in {where!r})")
+        check(True, "tm with no name enters the session of the git repository around it")
+
+        # Inside tmux: move this terminal to the other session, no tmux in tmux.
+        type_in_pane("my_site", "cd / && tm other")
+        wait_for("tm NAME inside tmux switches this terminal to that session",
+                 lambda: tmx("list-clients", "-F", "#{client_session}") == "other")
+        check(tmx("display-message", "-p", "-t", "=other:", "#{pane_current_path}") == "/",
+              "a session with a name starts in the current folder")
+        # The name exactly: "oth" is its own session, not a short way to "other".
+        type_in_pane("other", "tm oth")
+        wait_for("tm takes a name exactly, not as the start of another session's name",
+                 lambda: tmx("list-clients", "-F", "#{client_session}") == "oth")
+        # And back to one that exists: nothing new is started.
+        type_in_pane("oth", "tm other")
+        wait_for("tm goes back to a session that exists",
+                 lambda: tmx("list-clients", "-F", "#{client_session}") == "other")
+        check(sorted(tmx("list-sessions", "-F", "#{session_name}").split("\n")) == ["my_site", "oth", "other"],
+              "tm starts a session only when there is none by that name")
+        check(True, "inside tmux, tm switches sessions instead of starting a tmux in a tmux")
+
+        tmx("detach-client", "-s", "=other")
+        sh.expect(PROMPT, "after a detach the shell that ran tm is back at its prompt")
+        sh.send("tm other\r")
+        wait_for("tm NAME attaches to a running session again",
+                 lambda: tmx("list-clients", "-F", "#{client_session}") == "other")
+        check(True, "after a detach, tm NAME comes back to the same session")
+    finally:
+        tmx("kill-server")
+    sh.expect(PROMPT, "the shell is back when the tmux server is gone")
+    sh.send("exit\r")
+    sh.wait_exit()
 
 
 def tmux(socket):

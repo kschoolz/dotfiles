@@ -49,6 +49,17 @@ if command -v zoxide >/dev/null 2>&1; then
     eval "$(zoxide init bash)"
 fi
 
+# tm (shell/common.sh): Tab offers the sessions that exist. $2 is the word
+# being typed.
+_tm() {
+    local session
+    COMPREPLY=()
+    while IFS= read -r session; do
+        case $session in "$2"*) COMPREPLY+=("$session") ;; esac
+    done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null)
+}
+complete -F _tm tm
+
 # fzf: Ctrl-R searches the history in a filterable list, Ctrl-T picks a file
 # and puts its name on the line. Newer fzf prints its own shell setup; Debian
 # and Ubuntu's older package ships it as a file.

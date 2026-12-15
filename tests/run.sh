@@ -10,7 +10,8 @@
 #   A. makelink.sh on a new machine: the dry run changes nothing, the real run
 #      links and adds the source line, a second run changes nothing.
 #   B. makelink.sh on a machine still on the pre-2026-12 layout.
-#   C. Real interactive bash and zsh sessions (tests/shell_session.py).
+#   C. Real interactive bash and zsh sessions (tests/shell_session.py),
+#      tm included, against a tmux of its own.
 #   D. A non-interactive shell that reads ~/.bashrc stays silent and gets no
 #      aliases, so scripts, scp and rsync are unaffected.
 #   E. makelink.sh -u takes off exactly what the install added.

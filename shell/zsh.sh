@@ -59,6 +59,13 @@ if (( ! $+functions[compdef] )); then
     autoload -Uz compinit
     compinit -i
 fi
+# tm (shell/common.sh): Tab offers the sessions that exist.
+_tm() {
+    local -a sessions
+    sessions=(${(f)"$(tmux list-sessions -F '#{session_name}' 2>/dev/null)"})
+    compadd -a sessions
+}
+compdef _tm tm
 # As the inputrc does for bash: ignore upper and lower case, color the list.
 zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'
 zstyle ':completion:*' list-colors ${(s.:.)${LS_COLORS:-di=01;36}}

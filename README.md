@@ -107,6 +107,11 @@ gives the reason for every line; in short (needs tmux 3.2 or newer):
 | `d` | Detach: tmux keeps running, `tmux attach` returns to it |
 | `r` | Read `tmux.conf` again |
 
+- **`tm`:** a session for each project. `tm` enters the session named after
+  the git repository (or folder) it is typed in, starting it if there is
+  none; `tm NAME` any other, with Tab listing them. Typed inside tmux it
+  switches to that session instead of nesting. (A shell function, in
+  `shell/common.sh`.)
 - **Mouse:** the wheel scrolls a pane's history, a click picks a pane or
   window, a drag on a border resizes. To select text with the terminal
   instead of tmux, hold Option (iTerm2) or Shift (Linux terminals).

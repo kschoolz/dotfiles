@@ -31,13 +31,14 @@ In tmux, Ctrl-A is the *prefix*: it comes before every tmux key.
 
 | Press or type | What happens |
 |---|---|
-| `tmux new -A -s main` | Enter the session `main`, starting it if needed. The iTerm2 profile "dotfiles tmux" does this by itself. |
+| `tm` | Enter this project's session, starting it if needed: named after the git repository I am in, or the folder. `tm NAME` for any other; Tab lists them. |
+| `Ctrl-A s` | Pick another session from a list, with a preview. No detaching needed. |
 | `Ctrl-A \|` &nbsp; `Ctrl-A -` | Split into left and right; into top and bottom. Same folder as the pane I am in. |
 | `Ctrl-A h` `j` `k` `l` | Go to the pane on the left, below, above, right. Or click it. |
 | `Ctrl-A z` | Zoom this pane to the whole window; again to put it back. |
 | `Ctrl-A c` | New window. `Ctrl-A 1`...`9` goes to a window, `Ctrl-A Tab` to the one I was in before. |
 | `Ctrl-A [` | Scroll back and copy: move with vi keys, `v` to select, `y` to copy, `q` to leave. The mouse wheel does the scrolling too. |
-| `Ctrl-A d` | Detach. Everything keeps running; the first line of this table comes back to it. |
+| `Ctrl-A d` | Detach. Everything keeps running; `tm` comes back to it. |
 | `Ctrl-A Ctrl-A` | A real Ctrl-A for the shell (start of line). |
 | `Ctrl-A ?` | Every key tmux knows, with a description. `q` closes the list. |
 | hold `Option`, drag | Select text with iTerm2 instead of tmux (Shift on Linux terminals). |
@@ -182,10 +183,15 @@ Every key below comes after the prefix, `Ctrl-A`.
 
 ### Sessions
 
+One session for each project, left running: its windows, folders and
+history are there when I come back.
+
 | Type or press | What happens |
 |---|---|
-| `tmux new -A -s main` | Attach to `main`, or start it. |
-| `tmux new -s work` | A second, separate session called `work`. |
+| `tm` | The session of the project I am in. Named after the git repository around me (a new one starts at its top folder), or after the current folder; `main` in the home folder. Dots in a name become `_`. |
+| `tm work` | The session `work`; a new one starts in the current folder. `tm` then Tab lists the sessions. |
+| inside tmux | `tm` and `tm work` switch this terminal to that session; nothing is nested. |
+| `tmux new -A -s main` | What `tm main` does, without `tm`: attach to `main`, or start it. The iTerm2 profile "dotfiles tmux" runs this. |
 | `tmux ls` | The sessions that exist. |
 | `tmux attach -t work` | Attach to one by name. |
 | `d` | Detach; the session keeps running. |
