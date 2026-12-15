@@ -15,10 +15,13 @@ Began from http://blog.smalleycreative.com/tutorials/using-git-and-github-to-man
 | `shell/bash.sh`, `shell/zsh.sh` | Prompt, vi keys and other per-shell settings | One line added to the machine's own `~/.bashrc` / `~/.zshrc` |
 | `config_files/iterm2-profile.json` | macOS only: two iTerm2 profiles, "dotfiles" and "dotfiles tmux" | Copied into iTerm2's `DynamicProfiles` folder |
 | `makelink.sh` | Makes the links, adds the lines, copies the profile | Run by hand |
+| `CHEATSHEET.md` | The keys and commands all of this gives, most used first | Read on GitHub or in the clone |
 | `provisioning/` | macOS only: Homebrew package list, system defaults | Run by hand |
 | `tests/`, `.github/workflows/check.yml` | Checks of the install script and of real bash and zsh sessions | Run by GitHub on every push, on Ubuntu and macOS |
 
 ## What it gives a terminal
+
+The keys and commands to use it are in [CHEATSHEET.md](CHEATSHEET.md).
 
 - **Vi keys on the command line**, in bash and zsh. `(ins)` or `(cmd)` in front
   of the `$` and the cursor's shape (thin bar, block) show the mode.
