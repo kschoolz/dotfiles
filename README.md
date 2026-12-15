@@ -13,7 +13,7 @@ Began from http://blog.smalleycreative.com/tutorials/using-git-and-github-to-man
 | `config_files/gitconfig` | Git settings for every machine | An `[include]` added at the top of the machine's own `~/.gitconfig` |
 | `shell/common.sh` | Editor, pager, colors, aliases; shared by bash and zsh | Sourced by the two files below |
 | `shell/bash.sh`, `shell/zsh.sh` | Prompt, vi keys and other per-shell settings | One line added to the machine's own `~/.bashrc` / `~/.zshrc` |
-| `config_files/iterm2-profile.json` | macOS only: an iTerm2 profile named "dotfiles" | Copied into iTerm2's `DynamicProfiles` folder |
+| `config_files/iterm2-profile.json` | macOS only: two iTerm2 profiles, "dotfiles" and "dotfiles tmux" | Copied into iTerm2's `DynamicProfiles` folder |
 | `makelink.sh` | Makes the links, adds the lines, copies the profile | Run by hand |
 | `provisioning/` | macOS only: Homebrew package list, system defaults | Run by hand |
 | `tests/`, `.github/workflows/check.yml` | Checks of the install script and of real bash and zsh sessions | Run by GitHub on every push, on Ubuntu and macOS |
@@ -56,12 +56,48 @@ history, completion, the name and email for commits, and whatever installers
 have added. In `~/.gitconfig` the include sits at the top, so anything the
 machine sets itself wins over the shared file.
 
-## The iTerm2 profile (macOS)
+## tmux as the window manager
 
-`makelink.sh` adds a profile named **dotfiles** to iTerm2 (Settings >
-Profiles). It does not make it the default and changes no other iTerm2
-setting; to use it for every new window, select it there and choose
-Other Actions > Set as Default. JSON has no comments, so the reasons are here:
+One terminal window, and tmux makes the windows and panes inside it; the
+session survives a closed window or a dropped ssh connection. `tmux.conf`
+gives the reason for every line; in short (needs tmux 3.2 or newer):
+
+| Keys | What they do |
+|---|---|
+| `Ctrl-A` | The prefix, before every key below. `Ctrl-A Ctrl-A` sends a real Ctrl-A (start of line), and reaches a tmux running inside this one over ssh. |
+| `\|` and `-` | Split into left/right or top/bottom, in the current folder |
+| `c` | New window, in the current folder |
+| `h` `j` `k` `l` | Go to the pane on the left, below, above, right |
+| `H` `J` `K` `L` | Resize the pane; may be repeated without the prefix |
+| `1`...`9`, `Tab` | Go to window 1...9; back to the window before |
+| `[`, then `v`, `y` | Copy mode with vi keys: `v` selects, `Ctrl-V` a block, `y` copies |
+| `d` | Detach: tmux keeps running, `tmux attach` returns to it |
+| `r` | Read `tmux.conf` again |
+
+- **Mouse:** the wheel scrolls a pane's history, a click picks a pane or
+  window, a drag on a border resizes. To select text with the terminal
+  instead of tmux, hold Option (iTerm2) or Shift (Linux terminals).
+- **Copying:** on a Mac a copy lands in the system clipboard. From a tmux on
+  a remote machine it travels through the terminal, which iTerm2 permits when
+  Settings > General > Selection > "Applications in terminal may access
+  clipboard" is on.
+- **The same on every machine:** 100,000 lines of history per pane, windows
+  numbered from 1, Esc passed on at once (vi mode), 24-bit color, a quiet
+  status line with the machine's name on the right.
+
+## The iTerm2 profiles (macOS)
+
+`makelink.sh` adds two profiles to iTerm2 (Settings > Profiles):
+
+- **dotfiles**: the settings in the table below.
+- **dotfiles tmux**: the same, but a window opens straight into the tmux
+  session `main`, starting it if needed. Every window with this profile shows
+  that one session; closing the window or detaching leaves tmux running.
+  Where tmux is not installed it opens a plain shell.
+
+Neither is made the default and no other iTerm2 setting is changed; to use
+one for every new window, select it there and choose Other Actions > Set as
+Default. JSON has no comments, so the reasons are here:
 
 | Setting | Value | Why |
 |---|---|---|
@@ -142,8 +178,9 @@ the iTerm2 profile changed.
 
 `tests/run.sh` tries everything in throwaway home folders and never touches the
 real one: the install on a new machine and on an old-layout machine, then a
-real bash and zsh session (prompt, vi keys, aliases), then the iTerm2 profile
-(sound, nothing private in it, copied on macOS only). GitHub runs it on every
+real bash and zsh session (prompt, vi keys, aliases), then the iTerm2 profiles
+(sound, nothing private in them, copied on macOS only) and `tmux.conf` in a
+real tmux. GitHub runs it on every
 push on Ubuntu and macOS, together with `shellcheck`; a red mark on a commit
 means do not pull it onto a machine yet.
 

@@ -16,9 +16,11 @@
 #   E. makelink.sh -u takes off exactly what the install added.
 #   F. bi writes the Brewfile with the Homebrew this machine has (skipped
 #      where there is no Homebrew).
-#   G. The iTerm2 profile: the file is sound and holds nothing private; on
+#   G. The iTerm2 profiles: the file is sound and holds nothing private; on
 #      macOS makelink.sh copies it into iTerm2's folder and -u takes it out
 #      again; on Linux, and on a Mac without iTerm2, nothing is touched.
+#   H. tmux reads tmux.conf without complaint and ends up with the settings
+#      it promises (skipped where tmux is missing or older than 3.2).
 #
 # Written for the bash 3.2 that macOS ships: no arrays, no ${var,,}.
 ############################
@@ -27,6 +29,7 @@ set -eu
 
 src=$(cd "$(dirname "$0")/.." && pwd -P)
 homes=""
+tmux_socket=""
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 ok()   { echo "  ok: $*"; }
@@ -41,7 +44,11 @@ new_home() {
     (cd "$src" && tar -cf - --exclude .git .) | tar -xf - -C "$HOME/dotfiles"
     cd "$HOME"
 }
-cleanup() { for h in $homes; do rm -rf "$h"; done; }
+cleanup() {
+    # The tmux server of section H, should a check have failed while it ran.
+    [ -z "$tmux_socket" ] || tmux -S "$tmux_socket" kill-server 2>/dev/null || true
+    for h in $homes; do rm -rf "$h"; done
+}
 trap cleanup EXIT
 
 # Everything makelink.sh may touch, as one checksum: names in the home folder,
@@ -204,27 +211,37 @@ else
     echo "  Homebrew is not installed here: skipped"
 fi
 
-echo "G. The iTerm2 profile"
+echo "G. The iTerm2 profiles"
 # The file itself, on every system: iTerm2 shows an error window for a profile
 # it cannot read, and this repo is public, so check both things here instead
 # of finding out on the Mac or on GitHub.
 python3 - "$src/config_files/iterm2-profile.json" <<'CHECK' || fail "config_files/iterm2-profile.json is not a sound, public-safe profile"
 import json, sys
 profiles = json.load(open(sys.argv[1]))["Profiles"]
-assert len(profiles) == 1, "want exactly one profile"
-profile = profiles[0]
-assert profile.get("Name") and profile.get("Guid"), "Name and Guid are required"
+assert profiles, "no profile in the file"
+for key in ("Name", "Guid"):
+    values = [p.get(key) for p in profiles]
+    assert all(values) and len(set(values)) == len(values), "every profile needs its own %s" % key
+# A profile that names a parent must find it in this file, or iTerm2 falls
+# back to the Mac's default profile and says so in an error window.
+names = [p["Name"] for p in profiles]
+for p in profiles:
+    assert p.get("Dynamic Profile Parent Name", names[0]) in names, "unknown parent in %s" % p["Name"]
 # Keys that hold folder paths, commands, typed text or host names.
 private = ("Working Directory", "Command", "Initial Text", "Badge Text", "Triggers",
            "Bound Hosts", "Log Directory", "Background Image Location",
            "Semantic History", "Smart Selection Rules", "SSH Config",
            "AWDS Window Directory", "AWDS Tab Directory", "AWDS Pane Directory")
-found = [k for k in private if k in profile]
-assert not found, "keys that may hold private text: %s" % found
-text = json.dumps(profile)
-assert "/Users/" not in text and "/home/" not in text, "a home folder path"
+# The one command that is meant to be here: start in tmux, in the session
+# every window shares. Anything else in that key must be looked at by a person.
+tmux_command = "/bin/zsh -lc 'tmux new-session -A -s main || exec $SHELL -l'"
+for p in profiles:
+    found = [k for k in private if k in p and not (k == "Command" and p[k] == tmux_command)]
+    assert not found, "%s: keys that may hold private text: %s" % (p["Name"], found)
+    text = json.dumps(p)
+    assert "/Users/" not in text and "/home/" not in text, "%s: a home folder path" % p["Name"]
 CHECK
-ok "the file is valid JSON with one named profile and no private keys or paths"
+ok "the file is valid JSON; each profile has a name and holds no private keys or paths"
 
 new_home
 profile_copy="Library/Application Support/iTerm2/DynamicProfiles/dotfiles.json"
@@ -272,6 +289,51 @@ if [ "$(uname -s)" = Darwin ]; then
 else
     [ "$(iterm_state)" = "$before" ] || fail "makelink.sh touched an iTerm2 folder on a system that is not macOS"
     ok "not macOS: the step is skipped, the folder is untouched"
+fi
+
+echo "H. tmux.conf"
+# tmux reports a mistake in its config inside the first window, where nobody
+# reading a log would see it. So start a server on a socket of its own with no
+# config, then have it read ours: read that way, a mistake is an error here.
+tmux_new_enough() {
+    command -v tmux >/dev/null 2>&1 || return 1
+    # "tmux 3.4", "tmux 3.8a", "tmux next-3.5": keep the digits and the dot.
+    tmux -V | sed 's/[^0-9.]//g' | awk -F. '{ exit !($1 > 3 || ($1 == 3 && $2 >= 2)) }'
+}
+if tmux_new_enough; then
+    new_home
+    tmux_socket=$HOME/tmux.sock
+    t() { tmux -S "$tmux_socket" "$@"; }
+    t -f /dev/null new-session -d -s check -x 80 -y 24
+    out=$(t source-file "$HOME/dotfiles/config_files/tmux.conf" 2>&1) || fail "tmux refuses tmux.conf: $out"
+    [ -z "$out" ] || fail "tmux complains about tmux.conf: $out"
+    ok "$(tmux -V) reads tmux.conf without complaint"
+    [ "$(t show-options -gv prefix)" = C-a ] || fail "the prefix is not Ctrl-A"
+    [ "$(t show-options -gv mouse)" = on ] || fail "the mouse is not on"
+    [ "$(t show-options -gv base-index)" = 1 ] || fail "windows do not count from 1"
+    [ "$(t show-options -gv history-limit)" = 100000 ] || fail "the history limit is not 100000"
+    [ "$(t show-options -gwv mode-keys)" = vi ] || fail "copy mode is not in vi keys"
+    t list-keys -T copy-mode-vi | grep -q ' y .*copy-pipe-and-cancel' || fail "y does not copy in copy mode"
+    ok "prefix Ctrl-A, mouse, numbering from 1, long history and vi copy keys are set"
+    # A split made with prefix | starts in the folder of the pane it came from.
+    # No keyboard is attached to this server, so: check what the key is bound
+    # to, then run that same command and look where the new pane is.
+    bound=$(t list-keys -T prefix | grep ' | ' || true)
+    case $bound in
+        *'split-window -h -c "#{pane_current_path}"'*) ;;
+        *) fail "prefix | does not split into the current folder: $bound" ;;
+    esac
+    mkdir "$HOME/somewhere"
+    t new-window -t check -c "$HOME/somewhere" 'sleep 30'
+    sleep 1
+    t split-window -h -c '#{pane_current_path}' -t check 'sleep 30'
+    sleep 1
+    [ "$(t list-panes -t check -F '#{pane_current_path}' | sort -u)" = "$HOME/somewhere" ] || fail "a split did not start in the folder of its pane"
+    ok "a split starts in the folder of the pane it was made from"
+    t kill-server
+    tmux_socket=""
+else
+    echo "  tmux 3.2 or newer is not installed here: skipped"
 fi
 
 echo "All checks passed."

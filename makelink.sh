@@ -23,7 +23,7 @@
 #    it gets an [include] of config_files/gitconfig at its top.
 #
 #  - The iTerm2 profile (macOS, config_files/iterm2-profile.json) is copied
-#    into iTerm2's DynamicProfiles folder, not linked. iTerm2 3.6.5 does read
+#    into iTerm2's DynamicProfiles folder, not linked. iTerm2 3.7.10 does read
 #    a link there, but it watches the file the link pointed to when it first
 #    looked: once git or an editor replaces that file with a new one, which
 #    is how both write, later changes are never seen (tried 2026-12-14). A
@@ -237,9 +237,10 @@ if [ -e "$repo/bashrc.private" ]; then
 fi
 
 # 6. The iTerm2 profile, on a Mac where iTerm2 has been started. Copied, not
-# linked: see the top of this file. It arrives in iTerm2 as one more profile
-# named "dotfiles", within a second and without a restart; it does not become
-# the default and no other iTerm2 setting is touched. Whatever the file does
+# linked: see the top of this file. Its profiles ("dotfiles", and "dotfiles
+# tmux", which opens straight into tmux) arrive in iTerm2 beside the existing
+# ones, within a second and without a restart; neither becomes the default
+# and no other iTerm2 setting is touched. Whatever the file does
 # not set, iTerm2 takes from that Mac's default profile.
 if [ "$(uname -s)" = Darwin ] && [ -d "$iterm_dir" ]; then
     if [ ! -L "$iterm_dst" ] && [ -f "$iterm_dst" ] && cmp -s "$iterm_src" "$iterm_dst"; then

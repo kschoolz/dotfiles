@@ -40,6 +40,13 @@
       "Cursor Text Color": {"Red Component": 0.0, "Green Component": 0.0, "Blue Component": 0.0, "Alpha Component": 1, "Color Space": "sRGB"},
       "Selection Color": {"Red Component": 0.7098, "Green Component": 0.8353, "Blue Component": 1.0, "Alpha Component": 1, "Color Space": "sRGB"},
       "Selected Text Color": {"Red Component": 0.0, "Green Component": 0.0, "Blue Component": 0.0, "Alpha Component": 1, "Color Space": "sRGB"}
+    },
+    {
+      "Name": "dotfiles tmux",
+      "Guid": "591B5399-51D6-4318-9C0A-164C4CE5D259",
+      "Dynamic Profile Parent Name": "dotfiles",
+      "Custom Command": "Yes",
+      "Command": "/bin/zsh -lc 'tmux new-session -A -s main || exec $SHELL -l'"
     }
   ]
 }
