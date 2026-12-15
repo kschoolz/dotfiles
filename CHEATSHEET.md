@@ -32,6 +32,7 @@ In tmux, Ctrl-A is the *prefix*: it comes before every tmux key.
 | Press or type | What happens |
 |---|---|
 | `tm` | Enter this project's session, starting it if needed: named after the git repository I am in, or the folder. `tm NAME` for any other; Tab lists them. |
+| `tm thebrain:` | The same on another machine: its session `main`, over ssh (`tm HOST:NAME` for any other). Comes back by itself after sleep or a lost network. |
 | `Ctrl-A s` | Pick another session from a list, with a preview. No detaching needed. |
 | `Ctrl-A \|` &nbsp; `Ctrl-A -` | Split into left and right; into top and bottom. Same folder as the pane I am in. |
 | `Ctrl-A h` `j` `k` `l` | Go to the pane on the left, below, above, right. Or click it. |
@@ -191,6 +192,7 @@ history are there when I come back.
 | `tm` | The session of the project I am in. Named after the git repository around me (a new one starts at its top folder), or after the current folder; `main` in the home folder. Dots in a name become `_`. |
 | `tm work` | The session `work`; a new one starts in the current folder. `tm` then Tab lists the sessions. |
 | inside tmux | `tm` and `tm work` switch this terminal to that session; nothing is nested. |
+| `tm HOST:` &nbsp; `tm HOST:work` | The session `main`, or `work`, on another machine. See below. |
 | `tmux new -A -s main` | What `tm main` does, without `tm`: attach to `main`, or start it. The iTerm2 profile "dotfiles tmux" runs this. |
 | `tmux ls` | The sessions that exist. |
 | `tmux attach -t work` | Attach to one by name. |
@@ -251,12 +253,39 @@ a window in the status line. Drag a border: resize. Drag over text: select and c
 (panes are respected). **Option-drag** (Shift-drag on Linux): select with the
 terminal instead, straight across panes.
 
+### Sessions on another machine
+
+`tm HOST:NAME` is `tm NAME` on the machine `HOST`, any name ssh knows
+(`~/.ssh/config`; Tab lists them). The session lives in that machine's tmux,
+so it outlasts this one's sleep, network and terminal; only the connection is
+from here.
+
+| What happens | What `tm` does |
+|---|---|
+| The network drops, the laptop sleeps | Notices within 45 s, says so, and connects again every few seconds until it works. tmux there draws everything as it was. |
+| `Ctrl-A d` (detach), or the session ends | Stops; back at the prompt here. |
+| The host cannot be reached at the start | Shows ssh's error and stops: nothing is tried for ever. |
+| Typed in a plain terminal tab | The tab becomes that machine's tmux: one tmux, one Ctrl-A. |
+| Typed inside tmux here | A window `NAME@HOST` in this session, with that machine's tmux inside (below). Typed again, it goes to that window. |
+
+Eternal Terminal instead of ssh, for the hosts that run its server: name
+them in `~/.shellrc.local`, `export TM_ET_HOSTS="thebrain other"`. `et` keeps
+one connection alive through sleep and a change of network, with no wait and
+no reconnecting. While it cannot reach its server, `tm` says so and uses ssh.
+
 ### tmux inside tmux
 
-A tmux on the Mac, ssh to another machine, tmux there: both listen to Ctrl-A.
-The outer one gets the first; `Ctrl-A Ctrl-A` passes one on. So
-`Ctrl-A Ctrl-A c` makes a window in the inner tmux. The status line's right
-end names the machine each tmux runs on.
+A tmux here, ssh to another machine, tmux there: both listen to Ctrl-A, and
+the outer one takes it.
+
+| Press | What happens |
+|---|---|
+| `Ctrl-A Ctrl-A` | Passes one Ctrl-A on: `Ctrl-A Ctrl-A c` makes a window in the inner tmux. |
+| `F12` | Puts the outer tmux to sleep: every key, and the mouse, goes to the inner one. The status line turns dark and says so. On a MacBook's keyboard: `fn-F12`. |
+| `F12` again | Wakes it. |
+
+The status line's right end names the machine each tmux runs on. A copy made
+in the inner tmux reaches this machine's clipboard through both.
 
 ### Other
 

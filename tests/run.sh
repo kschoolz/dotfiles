@@ -23,8 +23,14 @@
 #   H. tmux reads tmux.conf without complaint and ends up with the settings
 #      it promises, and the mouse wheel does the right thing in less, in vim
 #      and at a prompt (skipped where tmux is missing or older than 3.2).
+#      A tmux inside it: F12 hands the keys and the mouse to the inner one
+#      and takes them back, and the inner one's copy reaches the terminal.
 #   I. vim reads vimrc without complaint and has the settings that make it
 #      act like the shell and tmux (skipped where vim is missing).
+#   J. tm for a session on another machine, with stand-ins for ssh and et
+#      that follow a script: what they are asked, that a lost connection is
+#      made again and a host never reached is not, when et is used, and the
+#      window it gets inside a tmux.
 #
 # Written for the bash 3.2 that macOS ships: no arrays, no ${var,,}.
 ############################
@@ -356,6 +362,140 @@ if command -v vim >/dev/null 2>&1; then
     ok "vim reads vimrc; Esc waits 50 ms, the cursor shows the mode, the mouse and the clipboard are on"
 else
     echo "  vim is not installed here: skipped"
+fi
+
+echo "J. tm on another machine"
+new_home
+stubs=$HOME/stubs
+mkdir "$stubs" "$HOME/tmx"
+# The stand-in for ssh. It writes down what it was given, one argument to a
+# line, and does what the plan says for this call: "ok" gets in and ends well,
+# "drop" gets in and loses the connection, "fail" never gets in, "stay" gets
+# in and stays, a number gets in and ends with it. Getting in means running
+# LocalCommand, as ssh does; 255 is how ssh ends when the connection did.
+cat >"$stubs/ssh" <<'STANDIN'
+#!/bin/sh
+n=$(($(cat "$HOME/ssh.calls" 2>/dev/null || echo 0) + 1))
+echo "$n" >"$HOME/ssh.calls"
+for a in "$@"; do printf '%s\n' "$a"; done >"$HOME/ssh.args.$n"
+got_in() { for a in "$@"; do case $a in LocalCommand=*) sh -c "${a#LocalCommand=}" ;; esac; done; }
+step=$(sed -n "${n}p" "$HOME/ssh.plan")
+case $step in
+    ok) got_in "$@"; exit 0 ;;
+    drop) got_in "$@"; exit 255 ;;
+    stay) got_in "$@"; sleep 60 ;;
+    fail | '') echo "ssh: (stand-in) could not connect" >&2; exit 255 ;;
+    *) got_in "$@"; exit "$step" ;;
+esac
+STANDIN
+# The stand-in for et: "ok" is a session that ends well, anything else an et
+# that cannot reach its server.
+cat >"$stubs/et" <<'STANDIN'
+#!/bin/sh
+for a in "$@"; do printf '%s\n' "$a"; done >"$HOME/et.args"
+[ "$(cat "$HOME/et.plan")" = ok ] && exit 0
+echo "Could not reach the ET server (stand-in)" >&2
+exit 1
+STANDIN
+# And for tmux on the other machine, to see what the command sent there asks.
+mkdir "$HOME/far"
+cat >"$HOME/far/tmux" <<'STANDIN'
+#!/bin/sh
+for a in "$@"; do printf '%s\n' "$a"; done >"$HOME/far.args"
+STANDIN
+# Its login shell: a real one would read the system's profile, which on a
+# Mac puts the real tmux back in front. This one only insists on -lc.
+cat >"$HOME/far/shell" <<'STANDIN'
+#!/bin/sh
+[ "$1" = -lc ] || { echo "the far shell was not asked to be a login shell: $1" >&2; exit 1; }
+shift
+exec /bin/sh -c "$@"
+STANDIN
+chmod +x "$stubs/ssh" "$stubs/et" "$HOME/far/tmux" "$HOME/far/shell"
+plan() {
+    rm -f "$HOME"/ssh.calls "$HOME"/ssh.args.* "$HOME"/et.args
+    printf '%s\n' "$@" >"$HOME/ssh.plan"
+}
+calls() { cat "$HOME/ssh.calls" 2>/dev/null || echo 0; }
+# What the last ssh was to run on the other machine is a line for a shell
+# there. Give it to one, with the stand-in tmux first on its PATH.
+far_end() { PATH="$HOME/far:$PATH" SHELL="$HOME/far/shell" sh -c "$(tail -n 1 "$HOME/ssh.args.1")"; }
+# No $TMUX (this may itself be run inside a tmux), and a socket folder of its
+# own, so that nothing is asked of the tmux of whoever runs this.
+et_hosts=""
+tm() { env -u TMUX -u TM_WINDOW PATH="$stubs:$PATH" TMUX_TMPDIR="$HOME/tmx" TM_ET_HOSTS="$et_hosts" "$HOME/dotfiles/bin/tm" "$@"; }
+
+plan fail
+status=0; out=$(tm box: 2>&1) || status=$?
+{ [ "$status" -eq 255 ] && [ "$(calls)" -eq 1 ]; } || fail "a host that was never reached: status $status after $(calls) tries: $out"
+case $out in *"connecting again"*) fail "tm speaks of connecting again to a host it never reached" ;; esac
+ok "a host that cannot be reached is an error, not something to try for ever"
+
+plan drop fail drop 7
+status=0; out=$(tm "box:it's here" 2>&1) || status=$?
+{ [ "$status" -eq 7 ] && [ "$(calls)" -eq 4 ]; } || fail "a lost connection: status $status after $(calls) tries: $out"
+[ "$(printf '%s\n' "$out" | grep -c 'connection to box is gone')" -eq 2 ] || fail "each loss should be told once: $out"
+ok "a connection that is lost is made again, until the session itself ends"
+{ grep -qx 'ServerAliveInterval=15' "$HOME/ssh.args.1" && grep -qx 'ControlPath=none' "$HOME/ssh.args.1" && grep -qx 'box' "$HOME/ssh.args.1"; } \
+    || fail "ssh is not asked for keepalives, a connection of its own, or the host: $(cat "$HOME/ssh.args.1")"
+if grep -q 'LogLevel=QUIET' "$HOME/ssh.args.1" || ! grep -qx 'LogLevel=QUIET' "$HOME/ssh.args.2"; then
+    fail "ssh should speak on the first try and be quiet on the later ones"
+fi
+far_end
+[ "$(tr '\n' '|' <"$HOME/far.args")" = "new-session|-A|-s|it's here|" ] || fail "the other machine's tmux is asked: $(tr '\n' '|' <"$HOME/far.args")"
+ok "the other machine is asked for exactly that session, a quote and a space in its name included"
+
+plan ok; tm box: >/dev/null 2>&1; far_end
+[ "$(sed -n 4p "$HOME/far.args")" = main ] || fail "tm HOST: is not the session main"
+plan ok; tm box:my.site >/dev/null 2>&1; far_end
+[ "$(sed -n 4p "$HOME/far.args")" = my_site ] || fail "a dot in a session's name on another machine is not made _"
+plan ok
+status=0; tm :name >/dev/null 2>&1 || status=$?
+{ [ "$status" -eq 2 ] && [ "$(calls)" -eq 0 ]; } || fail "tm :name should be refused"
+ok "tm HOST: is main there; names are treated as on this machine"
+
+# et for the hosts in TM_ET_HOSTS, ssh for the others.
+et_hosts="other box"
+plan ok; echo ok >"$HOME/et.plan"
+tm box:work >/dev/null 2>&1 || fail "tm through et failed"
+{ [ "$(calls)" -eq 0 ] && [ "$(tr '\n' '|' <"$HOME/et.args")" = "--command|tmux new-session -A -s 'work'|box|" ]; } \
+    || fail "et was not used, or asked the wrong thing: $(cat "$HOME/et.args" 2>&1)"
+plan ok
+tm elsewhere: >/dev/null 2>&1
+{ [ "$(calls)" -eq 1 ] && [ ! -e "$HOME/et.args" ]; } || fail "a host outside TM_ET_HOSTS should go by ssh"
+ok "et for the hosts in TM_ET_HOSTS, ssh for every other"
+plan ok; echo down >"$HOME/et.plan"
+out=$(tm box: 2>&1) || fail "tm did not fall back to ssh: $out"
+[ "$(calls)" -eq 1 ] || fail "after an et that cannot reach its server, ssh should be used"
+case $out in *"using ssh"*) ;; *) fail "the fall back to ssh is not said: $out" ;; esac
+ok "an et that cannot reach its server is followed by ssh"
+et_hosts=""
+
+# Tab: the hosts ssh knows by name, each with its colon; no patterns.
+mkdir "$HOME/.ssh"
+printf 'Host box *.example.com alpha\n    User me\nhost gamma\nHost *\n    ServerAliveInterval 60\n' >"$HOME/.ssh/config"
+[ "$(tm --complete | tr '\n' ' ')" = "box: alpha: gamma: " ] || fail "tm --complete lists: $(tm --complete | tr '\n' ' ')"
+ok "Tab offers the hosts of ~/.ssh/config"
+
+# Inside a tmux: a window named NAME@HOST, and the same one when asked again.
+if tmux_new_enough; then
+    tmux_socket=$HOME/tmux.sock
+    PATH="$stubs:$PATH" tmux -S "$tmux_socket" -f /dev/null new-session -d -s here -x 80 -y 24
+    pane=$(t display-message -p -t here '#{pane_id}')
+    inside() { env -u TM_WINDOW PATH="$stubs:$PATH" TMUX="$tmux_socket,0,0" TMUX_PANE="$pane" TM_ET_HOSTS="" "$HOME/dotfiles/bin/tm" "$@"; }
+    plan stay stay
+    inside box:work
+    sleep 1
+    inside box:work
+    sleep 1
+    [ "$(t list-windows -t here -F '#{window_name}' | grep -cx 'work@box')" -eq 1 ] || fail "inside tmux, tm HOST:NAME twice should leave one window work@box: $(t list-windows -t here)"
+    [ "$(t display-message -p -t here '#{window_name}')" = work@box ] || fail "the window work@box is not the one shown"
+    { [ "$(calls)" -eq 1 ] && grep -qx box "$HOME/ssh.args.1"; } || fail "the window should hold one connection to box"
+    ok "inside tmux, a session on another machine gets one window, NAME@HOST"
+    t kill-server
+    tmux_socket=""
+else
+    echo "  tmux 3.2 or newer is not installed here: the window inside tmux is not checked"
 fi
 
 echo "All checks passed."

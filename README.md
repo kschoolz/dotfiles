@@ -13,6 +13,7 @@ Began from http://blog.smalleycreative.com/tutorials/using-git-and-github-to-man
 | `config_files/gitconfig` | Git settings for every machine | An `[include]` added at the top of the machine's own `~/.gitconfig` |
 | `shell/common.sh` | Editor, pager, colors, aliases; shared by bash and zsh | Sourced by the two files below |
 | `shell/bash.sh`, `shell/zsh.sh` | Prompt, vi keys and other per-shell settings | One line added to the machine's own `~/.bashrc` / `~/.zshrc` |
+| `bin/tm` | `tm`: this terminal into a named tmux session, here or on another machine | Run through a function in `shell/common.sh`; nothing is added to the PATH |
 | `config_files/iterm2-profile.json` | macOS only: two iTerm2 profiles, "dotfiles" and "dotfiles tmux" | Copied into iTerm2's `DynamicProfiles` folder |
 | `makelink.sh` | Makes the links, adds the lines, copies the profile | Run by hand |
 | `CHEATSHEET.md` | The keys and commands all of this gives, most used first | Read on GitHub or in the clone |
@@ -83,6 +84,8 @@ Known seams, left as they are on purpose:
 
 - `Ctrl-A` is tmux's prefix and the shell's "start of line"; inside tmux the
   second is `Ctrl-A Ctrl-A`.
+- Two tmuxes, one inside the other over ssh, both want `Ctrl-A`. The outer
+  one has it until `F12` puts it to sleep.
 - The greeting of a login shell is not printed inside tmux, where every pane
   is one.
 - Panes are moved between with `Ctrl-A h j k l`, vim's own windows with
@@ -98,6 +101,7 @@ gives the reason for every line; in short (needs tmux 3.2 or newer):
 | Keys | What they do |
 |---|---|
 | `Ctrl-A` | The prefix, before every key below. `Ctrl-A Ctrl-A` sends a real Ctrl-A (start of line), and reaches a tmux running inside this one over ssh. |
+| `F12` (no prefix) | With a tmux inside this one: put this one to sleep, so that every key and the mouse go to the inner one; again to wake it. The status line says which. |
 | `\|` and `-` | Split into left/right or top/bottom, in the current folder |
 | `c` | New window, in the current folder |
 | `h` `j` `k` `l` | Go to the pane on the left, below, above, right |
@@ -107,18 +111,30 @@ gives the reason for every line; in short (needs tmux 3.2 or newer):
 | `d` | Detach: tmux keeps running, `tmux attach` returns to it |
 | `r` | Read `tmux.conf` again |
 
-- **`tm`:** a session for each project. `tm` enters the session named after
-  the git repository (or folder) it is typed in, starting it if there is
-  none; `tm NAME` any other, with Tab listing them. Typed inside tmux it
-  switches to that session instead of nesting. (A shell function, in
-  `shell/common.sh`.)
+- **`tm`:** this terminal into a named session, starting it if there is
+  none; the same command starts it, returns to it and switches to it. `tm`
+  is the session of the project it is typed in (named after the git
+  repository, or the folder), `tm NAME` any other, with Tab listing them.
+  Typed inside tmux it switches sessions instead of nesting.
+- **`tm HOST:NAME`:** the same on another machine, by any name ssh knows.
+  The session lives in that machine's tmux, so the connection is something
+  to throw away: `tm` asks ssh for keepalives, notices a lost connection
+  within 45 s and makes it again until it works, and tmux draws everything
+  as it was. A host that never answered is an error, not a loop. For hosts
+  named in `$TM_ET_HOSTS` (set in `~/.shellrc.local`) it uses
+  [Eternal Terminal](https://eternalterminal.dev/), which keeps one
+  connection alive through sleep and a change of network, and falls back to
+  ssh while `et` cannot reach its server. Needs only tmux on the other
+  machine; for `et`, its server too (port 2022).
+- **Not in `tm`, on purpose:** layouts, restoring sessions after a reboot,
+  starting tmux at login, and anything about hosts, which are ssh's.
 - **Mouse:** the wheel scrolls a pane's history, a click picks a pane or
   window, a drag on a border resizes. To select text with the terminal
   instead of tmux, hold Option (iTerm2) or Shift (Linux terminals).
 - **Copying:** on a Mac a copy lands in the system clipboard. From a tmux on
   a remote machine it travels through the terminal, which iTerm2 permits when
   Settings > General > Selection > "Applications in terminal may access
-  clipboard" is on.
+  clipboard" is on; a tmux around that one passes it on (`set-clipboard on`).
 - **The same on every machine:** 100,000 lines of history per pane, windows
   numbered from 1, Esc passed on at once (vi mode), 24-bit color, a quiet
   status line with the machine's name on the right.
@@ -218,7 +234,8 @@ the iTerm2 profile changed.
 real one: the install on a new machine and on an old-layout machine, then a
 real bash and zsh session (prompt, vi keys, aliases), then the iTerm2 profiles
 (sound, nothing private in them, copied on macOS only) and `tmux.conf` in a
-real tmux, the mouse wheel included, and `vimrc` in vim. GitHub runs it on every
+real tmux, the mouse wheel and a tmux inside a tmux included, `vimrc` in vim,
+and `tm`, for other machines with stand-ins for ssh and et. GitHub runs it on every
 push on Ubuntu and macOS, together with `shellcheck`; a red mark on a commit
 means do not pull it onto a machine yet.
 

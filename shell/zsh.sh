@@ -59,11 +59,13 @@ if (( ! $+functions[compdef] )); then
     autoload -Uz compinit
     compinit -i
 fi
-# tm (shell/common.sh): Tab offers the sessions that exist.
+# tm (bin/tm): Tab offers the sessions that exist here, and the hosts of
+# ~/.ssh/config with their colon. -S '': no space after a pick, a session's
+# name may follow the colon.
 _tm() {
-    local -a sessions
-    sessions=(${(f)"$(tmux list-sessions -F '#{session_name}' 2>/dev/null)"})
-    compadd -a sessions
+    local -a choices
+    choices=(${(f)"$("$DOTFILES/bin/tm" --complete)"})
+    compadd -S '' -a choices
 }
 compdef _tm tm
 # As the inputrc does for bash: ignore upper and lower case, color the list.

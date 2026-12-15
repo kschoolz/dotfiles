@@ -5,6 +5,8 @@ tap "qmk/qmk", trusted: true
 brew "curl"
 # Device firmware update based USB programmer for Atmel chips
 brew "dfu-programmer"
+# Remote terminal with IP roaming
+brew "et"
 # Command-line fuzzy finder written in Go
 brew "fzf"
 # GitHub command-line tool

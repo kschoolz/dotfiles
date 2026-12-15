@@ -44,7 +44,7 @@ jobs:
 
       - name: shellcheck (Ubuntu)
         if: runner.os == 'Linux'
-        run: shellcheck makelink.sh tests/run.sh shell/bash.sh shell/common.sh provisioning/brew-install.sh
+        run: shellcheck makelink.sh tests/run.sh shell/bash.sh shell/common.sh provisioning/brew-install.sh bin/tm
 
       - name: Tests
         run: tests/run.sh

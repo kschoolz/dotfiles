@@ -1,0 +1,233 @@
+#!/bin/sh
+# tm: put this terminal in a named tmux session, on this machine or another,
+# starting the session if there is none by that name. The same command starts
+# it, comes back to it and switches to it.
+#
+#   tm              the session of the project I am in: named after the git
+#                   repository around me, or the current folder outside one;
+#                   "main" in the home folder. A new one starts at that folder.
+#   tm NAME         the session NAME here; a new one starts in the current folder.
+#   tm HOST:        the session "main" on HOST (a name ssh knows).
+#   tm HOST:NAME    the session NAME on HOST.
+#
+# A session on another machine lives there, in that machine's tmux, so it
+# outlasts this one's sleep, network and terminal; only the connection is from
+# here, and tm makes it again by itself whenever it is lost.
+#
+# What it is not: a manager of sessions (prefix s lists them, tmux kills and
+# renames them) or of connections (hosts and keys are ssh's, in ~/.ssh/config).
+#
+# shell/common.sh has the function that runs this, so `tm` works at any
+# prompt; it is a file of its own because inside tmux it has to be started
+# once more, as the command of a new window (see remote_window).
+
+usage() {
+    echo "usage: tm [NAME]        a session on this machine" >&2
+    echo "       tm HOST:[NAME]   a session on HOST, over ssh" >&2
+    exit 2
+}
+
+# tmux turns "." and ":" in a new session's name into "_", since both mean
+# something where a session is named later. Done here as well, or "my.site"
+# would be started as "my_site" and never found again.
+session_name() { printf '%s' "$1" | tr '.:' '__'; }
+
+# For Tab at the prompt (shell/bash.sh, shell/zsh.sh): the sessions here, and
+# the hosts ~/.ssh/config names outright (no patterns), each with its colon.
+list_for_tab() {
+    tmux list-sessions -F '#{session_name}' 2>/dev/null
+    awk 'tolower($1) == "host" { for (i = 2; i <= NF; i++) if ($i !~ /[*?!]/) print $i ":" }' \
+        "$HOME/.ssh/config" 2>/dev/null
+    exit 0
+}
+
+#----------------------------------------------------------------------
+# On this machine
+#----------------------------------------------------------------------
+# On a Mac without Apple's developer tools, /usr/bin/git is a stub that opens
+# an "install the tools?" window when run; then the folder's name will do.
+git_top() {
+    command -v git >/dev/null 2>&1 || return 1
+    if [ "$(uname -s)" = Darwin ] && [ "$(command -v git)" = /usr/bin/git ] && ! xcode-select -p >/dev/null 2>&1; then
+        return 1
+    fi
+    git rev-parse --show-toplevel 2>/dev/null
+}
+
+here() {
+    dir=$PWD
+    if [ $# -eq 1 ]; then
+        name=$1
+    else
+        top=$(git_top) && [ -n "$top" ] && dir=$top
+        case $dir in
+            "$HOME") name=main ;;
+            /) name=root ;;
+            *) name=${dir##*/} ;;
+        esac
+    fi
+    name=$(session_name "$name")
+    # "=" in front: this name exactly. Without it tmux also takes a session
+    # whose name only starts with these letters.
+    if ! tmux has-session -t "=$name" 2>/dev/null; then
+        tmux new-session -d -s "$name" -c "$dir" || exit
+    fi
+    # Inside tmux, move this terminal over to that session (what prefix s
+    # does from a list): tmux refuses to attach within itself, and a tmux
+    # inside a tmux on one machine is no use anyway.
+    if [ -n "${TMUX:-}" ]; then
+        exec tmux switch-client -t "=$name"
+    fi
+    exec tmux attach-session -t "=$name"
+}
+
+#----------------------------------------------------------------------
+# On another machine
+#----------------------------------------------------------------------
+# The name as the other machine's shell has to read it, since what is sent
+# there is a line for a shell: in single quotes, a quote inside it as '\''.
+quoted_name() {
+    printf "'%s'" "$(printf '%s' "$name" | sed "s/'/'\\\\''/g")"
+}
+
+# Eternal Terminal, for the hosts named in $TM_ET_HOSTS (set in
+# ~/.shellrc.local: which machines run its server is one machine's knowledge).
+# et keeps one connection alive across sleep and a change of network by
+# itself, so there is nothing to make again here. It types the command into
+# the login shell it opens on the other side, and leaves when that is done.
+#
+# An et that cannot reach its server says so and ends within a second, with
+# 1 (seen with et 7.1.1). Then ssh, so that a server that is down or not yet
+# installed does not keep me out. "Within 5 s" is how that is told from a
+# session that was up and has ended; a mistake costs one needless ssh.
+by_et() {
+    began=$(date +%s)
+    et --command "tmux new-session -A -s $(quoted_name)" "$host"
+    status=$?
+    if [ "$status" -ne 0 ] && [ $(($(date +%s) - began)) -lt 5 ]; then
+        echo "tm: et did not get in to $host; using ssh." >&2
+        by_ssh
+        return
+    fi
+    return "$status"
+}
+
+# Plain ssh, which works with every host. ssh cannot bring a lost connection
+# back, but the session is safe in the other machine's tmux: so notice the
+# loss soon, connect again, and tmux draws everything as it was.
+by_ssh() {
+    # ssh ends with 255 when the connection failed or broke, and otherwise
+    # with what the command ended with: a detach, or the session's end, is 0.
+    # Only a broken connection is made again, and only if there was one: a
+    # host that never answered (a misspelt name, a refused key) is an error
+    # to show, not something to repeat for ever. LocalCommand is how ssh says
+    # that it got in: it runs here, once the other side has let us in.
+    marker=$(mktemp "${TMPDIR:-/tmp}/tm.XXXXXX") || exit
+    trap 'rm -f "$marker"' EXIT
+    trap 'exit 130' INT HUP TERM
+    quiet=
+    while :; do
+        # - ServerAlive...: ask the other side every 15 s whether it is
+        #   there, and give up after 3 silences. Without it a dead network
+        #   leaves a frozen terminal for as long as nobody types.
+        # - ConnectTimeout: a try at connecting ends after 10 s, not the
+        #   system's minute and more.
+        # - ControlMaster/ControlPath: a connection of its own even where
+        #   ~/.ssh/config shares one between logins. Shared, LocalCommand
+        #   does not run, and this session would hang on another one's.
+        # - The other side runs the command through a login shell ($SHELL
+        #   -lc), which knows the PATH of that machine: a tmux from Homebrew
+        #   is not on the PATH ssh gives a bare command. "$1" is the name.
+        # $quiet is LogLevel=QUIET on a later try: while the network is
+        # away, the line below says so once, not ssh every few seconds.
+        # shellcheck disable=SC2086,SC2016  # $quiet is two words or none; $SHELL and $1 are for the other side
+        ssh -t $quiet \
+            -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=10 \
+            -o ControlMaster=no -o ControlPath=none \
+            -o PermitLocalCommand=yes -o LocalCommand="echo connected >'$marker'" \
+            "$host" 'exec "$SHELL" -lc '\''exec tmux new-session -A -s "$1"'\'' tm '"$(quoted_name)"
+        status=$?
+        if [ "$status" -ne 255 ] || [ ! -s "$marker" ]; then
+            return "$status"
+        fi
+        # "connected" is ssh's word from this last try: a connection that
+        # was up has just been lost. Said once for each loss; the marker
+        # then reads "waiting" until ssh is in again.
+        if [ "$(cat "$marker")" = connected ]; then
+            echo "tm: the connection to $host is gone; the session goes on there." >&2
+            echo "tm: connecting again until it works (Ctrl-C to stop)..." >&2
+            echo waiting >"$marker"
+        fi
+        quiet='-o LogLevel=QUIET'
+        sleep 3
+    done
+}
+
+connect() {
+    case " ${TM_ET_HOSTS:-} " in
+        *" $host "*)
+            if command -v et >/dev/null 2>&1; then
+                by_et
+                return
+            fi
+            echo "tm: $host is in TM_ET_HOSTS, but et is not installed here; using ssh." >&2 ;;
+    esac
+    by_ssh
+}
+
+# Inside a tmux here, a session on another machine cannot be switched to; it
+# gets a window of its own in this session, named NAME@HOST, and the tmux
+# there runs inside this one (tmux.conf: F12 hands the keys to the inner
+# one). Asked for again, the window that is there is shown: no second copy.
+remote_window() {
+    label="$name@$host"
+    id=$(tmux list-windows -F '#{window_id} #{window_name}' | while read -r wid wname; do
+        if [ "$wname" = "$label" ]; then echo "$wid"; break; fi
+    done)
+    if [ -n "$id" ]; then
+        exec tmux select-window -t "$id"
+    fi
+    case $0 in
+        /*) self=$0 ;;
+        *) self=$PWD/$0 ;;
+    esac
+    # TM_WINDOW: "you are that window; connect". Several arguments, so tmux
+    # runs them as they are, with no shell to read the name once more.
+    exec tmux new-window -n "$label" env TM_WINDOW=1 "$self" "$host:$name"
+}
+
+there() {
+    host=${1%%:*}
+    name=${1#*:}
+    case $host in '' | -* | *[[:space:]]*) usage ;; esac
+    name=$(session_name "${name:-main}")
+    if [ -n "${TM_WINDOW:-}" ]; then
+        connect
+        status=$?
+        # A window closes with its command. After a failure, wait: or the
+        # reason would be gone before it could be read.
+        if [ "$status" -ne 0 ]; then
+            printf 'tm: ended with status %s. Enter closes this window. ' "$status" >&2
+            read -r _
+        fi
+        exit "$status"
+    fi
+    if [ -n "${TMUX:-}" ]; then
+        remote_window
+    fi
+    connect
+}
+
+case $#,${1:-} in
+    1,--complete) list_for_tab ;;
+    0,) ;;
+    1,-* | 1,) usage ;;
+    1,*) ;;
+    *) usage ;;
+esac
+case ${1:-} in
+    *:*) there "$1" ;;
+    *)
+        command -v tmux >/dev/null 2>&1 || { echo "tm: tmux is not installed" >&2; exit 127; }
+        here "$@" ;;
+esac

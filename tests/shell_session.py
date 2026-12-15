@@ -495,6 +495,67 @@ def tmux(socket):
     check(tm("display-message", "-p", "#{pane_in_mode}").strip() == "1",
           "at a prompt the wheel scrolls back through the pane's history")
 
+    # A tmux inside this one, as over ssh to another machine. It has a socket
+    # of its own, and no $TMUX to tell it that it is inside one.
+    inner_socket = socket + ".inner"
+
+    def inner(*args):
+        return subprocess.run(["tmux", "-S", inner_socket, *args], capture_output=True, text=True).stdout.strip()
+
+    def windows(of):
+        return len(of("list-windows").strip().split("\n"))
+
+    try:
+        tm("new-window", "-t", "mouse", "env", "-u", "TMUX", "tmux", "-S", inner_socket, "-f", f"{repo}/tmux.conf",
+           "new-session", "-s", "inner", f"cat {home}/long.txt; sleep 300")
+        nested = tm("display-message", "-p", "#{window_id}").strip()
+        deadline = time.time() + 15
+        while inner("display-message", "-p", "-t", "inner", "#{session_name}") != "inner":
+            if time.time() > deadline:
+                sys.exit("FAIL: a tmux did not start inside the tmux")
+            settle(0.1)
+        settle()
+        # A machine without pbcopy, as the other end of an ssh is: its copy
+        # can only travel through the terminal, and nothing here may touch
+        # the clipboard of whoever runs this.
+        inner("set", "-s", "copy-command", "")
+        outer_before, inner_before = windows(tm), windows(inner)
+        client.send("\x01c")  # Ctrl-A c: a new window
+        settle()
+        check((windows(tm), windows(inner)) == (outer_before + 1, inner_before),
+              "with a tmux inside, Ctrl-A is the outer one's")
+        tm("select-window", "-t", nested)
+        settle()
+        client.raw = ""
+        client.send("\x1b[24~")  # F12
+        settle()
+        check(tm("display-message", "-p", "#{client_key_table}").strip() == "off" and "asleep: keys go to the tmux inside" in client.raw,
+              "F12 puts the outer tmux to sleep, and its status line says so")
+        client.send("\x01c")
+        settle()
+        check((windows(tm), windows(inner)) == (outer_before + 1, inner_before + 1),
+              "asleep, Ctrl-A reaches the tmux inside")
+        inner("select-window", "-t", "inner:1")
+        settle()
+        wheel(down=False, notches=1)
+        check((tm("display-message", "-p", "#{pane_in_mode}").strip(), inner("display-message", "-p", "-t", "inner:1", "#{pane_in_mode}")) == ("0", "1"),
+              "asleep, the mouse wheel reaches the tmux inside too")
+        # A copy made in the inner tmux comes out at the terminal (OSC 52),
+        # which is how it reaches the clipboard from another machine.
+        client.raw = ""
+        for step in ("begin-selection", "cursor-up", "copy-pipe-and-cancel"):
+            inner("send-keys", "-t", "inner:1", "-X", step)
+        settle(1)
+        check("\x1b]52;" in client.raw, "a copy in the tmux inside is passed on to the terminal")
+        client.send("\x1b[24~")
+        settle()
+        client.send("\x01c")
+        settle()
+        check(tm("display-message", "-p", "#{client_key_table}").strip() == "root" and windows(tm) == outer_before + 2,
+              "F12 again wakes the outer tmux")
+    finally:
+        inner("kill-server")
+
     tm("kill-server")
     client.wait_exit()
 
