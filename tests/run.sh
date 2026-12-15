@@ -16,6 +16,9 @@
 #   E. makelink.sh -u takes off exactly what the install added.
 #   F. bi writes the Brewfile with the Homebrew this machine has (skipped
 #      where there is no Homebrew).
+#   G. The iTerm2 profile: the file is sound and holds nothing private; on
+#      macOS makelink.sh copies it into iTerm2's folder and -u takes it out
+#      again; on Linux, and on a Mac without iTerm2, nothing is touched.
 #
 # Written for the bash 3.2 that macOS ships: no arrays, no ${var,,}.
 ############################
@@ -199,6 +202,76 @@ STAND_IN
     ok "bi writes \$DOTFILES/Brewfile"
 else
     echo "  Homebrew is not installed here: skipped"
+fi
+
+echo "G. The iTerm2 profile"
+# The file itself, on every system: iTerm2 shows an error window for a profile
+# it cannot read, and this repo is public, so check both things here instead
+# of finding out on the Mac or on GitHub.
+python3 - "$src/config_files/iterm2-profile.json" <<'CHECK' || fail "config_files/iterm2-profile.json is not a sound, public-safe profile"
+import json, sys
+profiles = json.load(open(sys.argv[1]))["Profiles"]
+assert len(profiles) == 1, "want exactly one profile"
+profile = profiles[0]
+assert profile.get("Name") and profile.get("Guid"), "Name and Guid are required"
+# Keys that hold folder paths, commands, typed text or host names.
+private = ("Working Directory", "Command", "Initial Text", "Badge Text", "Triggers",
+           "Bound Hosts", "Log Directory", "Background Image Location",
+           "Semantic History", "Smart Selection Rules", "SSH Config",
+           "AWDS Window Directory", "AWDS Tab Directory", "AWDS Pane Directory")
+found = [k for k in private if k in profile]
+assert not found, "keys that may hold private text: %s" % found
+text = json.dumps(profile)
+assert "/Users/" not in text and "/home/" not in text, "a home folder path"
+CHECK
+ok "the file is valid JSON with one named profile and no private keys or paths"
+
+new_home
+profile_copy="Library/Application Support/iTerm2/DynamicProfiles/dotfiles.json"
+./dotfiles/makelink.sh >/dev/null
+[ ! -e Library ] || fail "makelink.sh made ~/Library although iTerm2 was never started here"
+ok "without iTerm2's folder nothing is created"
+./dotfiles/makelink.sh -u >/dev/null
+# What iTerm2 leaves behind once it has been started. On Linux the folder is
+# only a stand-in, to show that the step looks at the system and not just at
+# the folder.
+mkdir -p "Library/Application Support/iTerm2/DynamicProfiles"
+echo '{"Profiles": []}' > "Library/Application Support/iTerm2/DynamicProfiles/someone-elses.json"
+iterm_state() { (cd "$HOME" && find Library .dotfiles-backup 2>/dev/null | sort; cat "$profile_copy" 2>/dev/null || true) | cksum; }
+before=$(iterm_state)
+./dotfiles/makelink.sh -n >/dev/null
+[ "$(iterm_state)" = "$before" ] || fail "the dry run changed something in iTerm2's folder"
+./dotfiles/makelink.sh >/dev/null
+if [ "$(uname -s)" = Darwin ]; then
+    [ ! -L "$profile_copy" ] || fail "the iTerm2 profile is a link; it has to be a copy"
+    cmp -s dotfiles/config_files/iterm2-profile.json "$profile_copy" || fail "the iTerm2 profile was not copied"
+    [ ! -e .dotfiles-backup ] || fail "a backup was made although nothing was replaced"
+    ok "the dry run changes nothing; the real run copies the profile into DynamicProfiles"
+    after=$(iterm_state)
+    ./dotfiles/makelink.sh >/dev/null
+    [ "$(iterm_state)" = "$after" ] || fail "a second run changed something in iTerm2's folder"
+    ok "a second run changes nothing"
+    # After a pull that changed the profile, the copy in iTerm2's folder is the old one.
+    echo '{"Profiles": [], "old": true}' > "$profile_copy"
+    ./dotfiles/makelink.sh >/dev/null
+    cmp -s dotfiles/config_files/iterm2-profile.json "$profile_copy" || fail "an out-of-date copy was not replaced"
+    grep -q '"old"' .dotfiles-backup/*/dotfiles.json || fail "the replaced copy was not backed up"
+    ok "an out-of-date copy is backed up and replaced"
+    installed=$(iterm_state)
+    ./dotfiles/makelink.sh -n -u >/dev/null
+    [ "$(iterm_state)" = "$installed" ] || fail "the dry run of the undo changed something in iTerm2's folder"
+    ./dotfiles/makelink.sh -u >/dev/null
+    [ ! -e "$profile_copy" ] || fail "undo left the iTerm2 profile in place"
+    [ -e "Library/Application Support/iTerm2/DynamicProfiles/someone-elses.json" ] || fail "undo removed a profile that is not ours"
+    ok "undo removes our profile and leaves another one in the folder alone"
+    ./dotfiles/makelink.sh >/dev/null
+    echo '{"Profiles": [], "edited": true}' > "$profile_copy"
+    ./dotfiles/makelink.sh -u >/dev/null
+    grep -q '"edited"' "$profile_copy" || fail "undo removed a copy that differs from the repo's file"
+    ok "undo leaves a copy that was changed since the install"
+else
+    [ "$(iterm_state)" = "$before" ] || fail "makelink.sh touched an iTerm2 folder on a system that is not macOS"
+    ok "not macOS: the step is skipped, the folder is untouched"
 fi
 
 echo "All checks passed."

@@ -13,7 +13,8 @@ Began from http://blog.smalleycreative.com/tutorials/using-git-and-github-to-man
 | `config_files/gitconfig` | Git settings for every machine | An `[include]` added at the top of the machine's own `~/.gitconfig` |
 | `shell/common.sh` | Editor, pager, colors, aliases; shared by bash and zsh | Sourced by the two files below |
 | `shell/bash.sh`, `shell/zsh.sh` | Prompt, vi keys and other per-shell settings | One line added to the machine's own `~/.bashrc` / `~/.zshrc` |
-| `makelink.sh` | Makes the links and adds the lines | Run by hand |
+| `config_files/iterm2-profile.json` | macOS only: an iTerm2 profile named "dotfiles" | Copied into iTerm2's `DynamicProfiles` folder |
+| `makelink.sh` | Makes the links, adds the lines, copies the profile | Run by hand |
 | `provisioning/` | macOS only: Homebrew package list, system defaults | Run by hand |
 | `tests/`, `.github/workflows/check.yml` | Checks of the install script and of real bash and zsh sessions | Run by GitHub on every push, on Ubuntu and macOS |
 
@@ -54,6 +55,31 @@ replaced, only given one line (git: two), because the system's copies carry
 history, completion, the name and email for commits, and whatever installers
 have added. In `~/.gitconfig` the include sits at the top, so anything the
 machine sets itself wins over the shared file.
+
+## The iTerm2 profile (macOS)
+
+`makelink.sh` adds a profile named **dotfiles** to iTerm2 (Settings >
+Profiles). It does not make it the default and changes no other iTerm2
+setting; to use it for every new window, select it there and choose
+Other Actions > Set as Default. JSON has no comments, so the reasons are here:
+
+| Setting | Value | Why |
+|---|---|---|
+| Colors | Tango Dark, the same in macOS light and dark mode | The prompt and the `ls` colors in `shell/` are written for a dark background: bold white text cannot be read on white. Tango is also the palette of Ubuntu's terminal, so a color means the same on every machine. |
+| Font | Menlo 16 | Ships with macOS, so nothing to install; iTerm2's own default (Monaco 12) is small on a laptop screen. |
+| Window | 120 x 36 | Room for a side-by-side diff or two tmux panes; 80 x 25 is the default. |
+| `TERM` | `xterm-256color` | What vim, tmux and the remote machines expect. |
+| Left Option | sends Esc+ | Makes it the Alt key of terminal programs (Alt-Enter, tmux and vim bindings). |
+| Right Option | unchanged | Still types é, ü, – and the like. |
+| Scrollback | 100,000 lines | Enough to find anything; not unlimited, so a runaway command cannot fill the memory. |
+| Bell | no sound | The tab still shows a bell mark. |
+| Starting folder | home for a new window; the current folder for a new tab or split | A split or tab is nearly always for the work at hand. |
+
+Whatever the file does not set, iTerm2 takes from that Mac's default profile.
+The file is copied, not linked, because iTerm2 stops noticing changes to a
+linked file once git has replaced it (`makelink.sh` has the details); so after
+a pull that changes the profile, run `./makelink.sh` again. iTerm2 picks the
+new copy up within a second, without a restart.
 
 ## New computer
 
@@ -109,13 +135,15 @@ git commit -m 'Changed vim colorscheme!'
 git push
 ```
 
-On the other machines: `git pull`, and `./makelink.sh` if a file was added.
+On the other machines: `git pull`, and `./makelink.sh` if a file was added or
+the iTerm2 profile changed.
 
 ## Checks
 
 `tests/run.sh` tries everything in throwaway home folders and never touches the
 real one: the install on a new machine and on an old-layout machine, then a
-real bash and zsh session (prompt, vi keys, aliases). GitHub runs it on every
+real bash and zsh session (prompt, vi keys, aliases), then the iTerm2 profile
+(sound, nothing private in it, copied on macOS only). GitHub runs it on every
 push on Ubuntu and macOS, together with `shellcheck`; a red mark on a commit
 means do not pull it onto a machine yet.
 

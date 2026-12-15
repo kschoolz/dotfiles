@@ -2,14 +2,14 @@
 ############################
 # makelink.sh
 # Puts these dotfiles to work on this machine. Run it after a clone and after
-# any pull that adds a file; running it again changes nothing that is already
-# right.
+# any pull that adds a file or changes the iTerm2 profile; running it again
+# changes nothing that is already right.
 #
 #   ./makelink.sh        install
 #   ./makelink.sh -n     only print what would be done (also with -u)
 #   ./makelink.sh -u     undo: take the dotfiles off this machine again
 #
-# Two kinds of file, handled differently on purpose:
+# Three kinds of file, handled differently on purpose:
 #
 #  - Files that are wholly ours (inputrc, editrc, vimrc, tmux.conf,
 #    gitignore_global) become symlinks from ~/.<name> into config_files/, so an
@@ -22,14 +22,23 @@
 #    the machine's name and email and is written by `git config --global`, so
 #    it gets an [include] of config_files/gitconfig at its top.
 #
+#  - The iTerm2 profile (macOS, config_files/iterm2-profile.json) is copied
+#    into iTerm2's DynamicProfiles folder, not linked. iTerm2 3.6.5 does read
+#    a link there, but it watches the file the link pointed to when it first
+#    looked: once git or an editor replaces that file with a new one, which
+#    is how both write, later changes are never seen (tried 2026-12-14). A
+#    real file in the folder is picked up at once, every time. The price:
+#    run this script again after a pull that changes the profile.
+#
 # Anything this script displaces is moved to ~/.dotfiles-backup/<time>/, never
 # deleted, and never into the repo: this repo is public, and a backed-up rc
 # file can hold things that must not be committed by a careless `git add`.
 #
 # -u exists so that leaving is as easy as arriving, which matters most on a
 # machine that is not ours (an employer's laptop, a server): it removes exactly
-# what the install added, recognised by the links' targets and by the marker
-# on the lines, and nothing else. It does not restore backups or delete the
+# what the install added, recognised by the links' targets, by the marker on
+# the lines and, for the iTerm2 profile, by the copy still being identical to
+# the repo's file, and nothing else. It does not restore backups or delete the
 # clone; it says where they are.
 ############################
 
@@ -39,6 +48,12 @@ repo=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)   # wherever the clone is
 links="inputrc editrc vimrc tmux.conf gitignore_global"   # config_files/<name> -> ~/.<name>
 backup=$HOME/.dotfiles-backup/$(date +%Y-%m-%d_%H%M%S)
 marker="# dotfiles repo (line added by makelink.sh)"
+
+# The iTerm2 profile and where iTerm2 looks for it. The support folder exists
+# once iTerm2 has been started on this Mac; without it there is nothing to do.
+iterm_dir="$HOME/Library/Application Support/iTerm2"
+iterm_src=$repo/config_files/iterm2-profile.json
+iterm_dst=$iterm_dir/DynamicProfiles/dotfiles.json
 
 dry=0
 undo=0
@@ -111,6 +126,18 @@ if [ "$undo" = 1 ]; then
     remove_source_line "$HOME/.zshrc"
     remove_source_line "$HOME/.bash_profile"
     remove_source_line "$HOME/.gitconfig"
+    # The profile copy carries no marker (JSON has no comments), so it counts
+    # as ours only while it is identical to the repo's file. An older or
+    # edited copy stays: deleting it could lose someone's changes.
+    if [ -L "$iterm_dst" ] && [ "$(readlink "$iterm_dst")" = "$iterm_src" ]; then
+        say "Removing the link to the iTerm2 profile from DynamicProfiles"
+        run rm "$iterm_dst"
+    elif [ -f "$iterm_dst" ] && cmp -s "$iterm_src" "$iterm_dst"; then
+        say "Removing the iTerm2 profile from DynamicProfiles"
+        run rm "$iterm_dst"
+    elif [ -e "$iterm_dst" ] || [ -L "$iterm_dst" ]; then
+        say "Leaving $iterm_dst alone: it differs from the repo's copy"
+    fi
     say "Done. Left in place, remove by hand if wanted:"
     say "  $repo  (the clone)"
     [ -e "$HOME/.shellrc.local" ] && say "  $HOME/.shellrc.local  (this machine's own settings)"
@@ -206,6 +233,27 @@ if [ -e "$repo/bashrc.private" ]; then
     else
         say "Moving bashrc.private out of the repo to ~/.shellrc.local"
         run mv "$repo/bashrc.private" "$HOME/.shellrc.local"
+    fi
+fi
+
+# 6. The iTerm2 profile, on a Mac where iTerm2 has been started. Copied, not
+# linked: see the top of this file. It arrives in iTerm2 as one more profile
+# named "dotfiles", within a second and without a restart; it does not become
+# the default and no other iTerm2 setting is touched. Whatever the file does
+# not set, iTerm2 takes from that Mac's default profile.
+if [ "$(uname -s)" = Darwin ] && [ -d "$iterm_dir" ]; then
+    if [ ! -L "$iterm_dst" ] && [ -f "$iterm_dst" ] && cmp -s "$iterm_src" "$iterm_dst"; then
+        say "Already up to date: the iTerm2 profile"
+    else
+        say "Copying the iTerm2 profile to $iterm_dst"
+        if [ -L "$iterm_dst" ]; then
+            say "  replacing a link that pointed to $(readlink "$iterm_dst")"
+            run rm "$iterm_dst"
+        elif [ -e "$iterm_dst" ]; then
+            set_aside "$iterm_dst"
+        fi
+        run mkdir -p "$iterm_dir/DynamicProfiles"
+        run cp "$iterm_src" "$iterm_dst"
     fi
 fi
 
