@@ -505,6 +505,16 @@ def tmux(socket):
     def windows(of):
         return len(of("list-windows").strip().split("\n"))
 
+    def until(done, what):
+        # A key typed at the terminal has taken effect when tmux says so, not
+        # after a fixed wait: a loaded machine takes its time.
+        deadline = time.time() + 10
+        while not done():
+            if time.time() > deadline:
+                sys.exit(f"FAIL: {what}")
+            settle(0.1)
+        check(True, what)
+
     try:
         tm("new-window", "-t", "mouse", "env", "-u", "TMUX", "tmux", "-S", inner_socket, "-f", f"{repo}/tmux.conf",
            "new-session", "-s", "inner", f"cat {home}/long.txt; sleep 300")
@@ -521,38 +531,35 @@ def tmux(socket):
         inner("set", "-s", "copy-command", "")
         outer_before, inner_before = windows(tm), windows(inner)
         client.send("\x01c")  # Ctrl-A c: a new window
-        settle()
-        check((windows(tm), windows(inner)) == (outer_before + 1, inner_before),
+        until(lambda: (windows(tm), windows(inner)) == (outer_before + 1, inner_before),
               "with a tmux inside, Ctrl-A is the outer one's")
         tm("select-window", "-t", nested)
         settle()
-        client.raw = ""
         client.send("\x1b[24~")  # F12
-        settle()
-        check(tm("display-message", "-p", "#{client_key_table}").strip() == "off" and "asleep: keys go to the tmux inside" in client.raw,
+        # E: what the status line's left end comes to for this terminal.
+        until(lambda: tm("display-message", "-p", "#{client_key_table}").strip() == "off"
+              and tm("display-message", "-p", "#{E:status-left}").startswith("#[fg=yellow]asleep (F12 wakes)"),
               "F12 puts the outer tmux to sleep, and its status line says so")
         client.send("\x01c")
-        settle()
-        check((windows(tm), windows(inner)) == (outer_before + 1, inner_before + 1),
+        until(lambda: (windows(tm), windows(inner)) == (outer_before + 1, inner_before + 1),
               "asleep, Ctrl-A reaches the tmux inside")
         inner("select-window", "-t", "inner:1")
         settle()
         wheel(down=False, notches=1)
-        check((tm("display-message", "-p", "#{pane_in_mode}").strip(), inner("display-message", "-p", "-t", "inner:1", "#{pane_in_mode}")) == ("0", "1"),
+        until(lambda: (tm("display-message", "-p", "#{pane_in_mode}").strip(), inner("display-message", "-p", "-t", "inner:1", "#{pane_in_mode}")) == ("0", "1"),
               "asleep, the mouse wheel reaches the tmux inside too")
         # A copy made in the inner tmux comes out at the terminal (OSC 52),
         # which is how it reaches the clipboard from another machine.
         client.raw = ""
         for step in ("begin-selection", "cursor-up", "copy-pipe-and-cancel"):
             inner("send-keys", "-t", "inner:1", "-X", step)
-        settle(1)
-        check("\x1b]52;" in client.raw, "a copy in the tmux inside is passed on to the terminal")
+        until(lambda: "\x1b]52;" in client.raw, "a copy in the tmux inside is passed on to the terminal")
         client.send("\x1b[24~")
-        settle()
-        client.send("\x01c")
-        settle()
-        check(tm("display-message", "-p", "#{client_key_table}").strip() == "root" and windows(tm) == outer_before + 2,
+        until(lambda: tm("display-message", "-p", "#{client_key_table}").strip() == "root"
+              and not tm("display-message", "-p", "#{E:status-left}").startswith("#[fg=yellow]asleep"),
               "F12 again wakes the outer tmux")
+        client.send("\x01c")
+        until(lambda: windows(tm) == outer_before + 2, "awake, Ctrl-A is the outer one's again")
     finally:
         inner("kill-server")
 

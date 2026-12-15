@@ -266,7 +266,7 @@ from here.
 | `Ctrl-A d` (detach), or the session ends | Stops; back at the prompt here. |
 | The host cannot be reached at the start | Shows ssh's error and stops: nothing is tried for ever. |
 | Typed in a plain terminal tab | The tab becomes that machine's tmux: one tmux, one Ctrl-A. |
-| Typed inside tmux here | A window `NAME@HOST` in this session, with that machine's tmux inside (below). Typed again, it goes to that window. |
+| Typed inside tmux here | A window `NAME@HOST` in this session, with that machine's tmux inside (below). Typed again, it goes to that window. Closing the window ends the connection, not the session there. |
 
 Eternal Terminal instead of ssh, for the hosts that run its server: name
 them in `~/.shellrc.local`, `export TM_ET_HOSTS="thebrain other"`. `et` keeps
@@ -281,7 +281,7 @@ the outer one takes it.
 | Press | What happens |
 |---|---|
 | `Ctrl-A Ctrl-A` | Passes one Ctrl-A on: `Ctrl-A Ctrl-A c` makes a window in the inner tmux. |
-| `F12` | Puts the outer tmux to sleep: every key, and the mouse, goes to the inner one. The status line turns dark and says so. On a MacBook's keyboard: `fn-F12`. |
+| `F12` | Puts the outer tmux to sleep: every key, and the mouse, goes to the inner one. The status line turns dark and starts with "asleep (F12 wakes)". On a MacBook's keyboard: `fn-F12`. |
 | `F12` again | Wakes it. |
 
 The status line's right end names the machine each tmux runs on. A copy made

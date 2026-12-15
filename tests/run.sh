@@ -38,6 +38,10 @@
 set -eu
 
 src=$(cd "$(dirname "$0")/.." && pwd -P)
+# The PATH this was started with, for the sections that put stand-ins in
+# front of it. Kept here because section F changes PATH inside $( ), after
+# which the checker takes every later $PATH for a mistake.
+path=$PATH
 homes=""
 tmux_socket=""
 
@@ -373,6 +377,8 @@ mkdir "$stubs" "$HOME/tmx"
 # "drop" gets in and loses the connection, "fail" never gets in, "stay" gets
 # in and stays, a number gets in and ends with it. Getting in means running
 # LocalCommand, as ssh does; 255 is how ssh ends when the connection did.
+# One that stays ends with its terminal, as ssh does: when the tmux window
+# it is in goes, so must it, and tm with it (checked below).
 cat >"$stubs/ssh" <<'STANDIN'
 #!/bin/sh
 n=$(($(cat "$HOME/ssh.calls" 2>/dev/null || echo 0) + 1))
@@ -383,7 +389,7 @@ step=$(sed -n "${n}p" "$HOME/ssh.plan")
 case $step in
     ok) got_in "$@"; exit 0 ;;
     drop) got_in "$@"; exit 255 ;;
-    stay) got_in "$@"; sleep 60 ;;
+    stay) got_in "$@"; echo $$ >"$HOME/ssh.pid"; sleep 60 ;;
     fail | '') echo "ssh: (stand-in) could not connect" >&2; exit 255 ;;
     *) got_in "$@"; exit "$step" ;;
 esac
@@ -419,11 +425,11 @@ plan() {
 calls() { cat "$HOME/ssh.calls" 2>/dev/null || echo 0; }
 # What the last ssh was to run on the other machine is a line for a shell
 # there. Give it to one, with the stand-in tmux first on its PATH.
-far_end() { PATH="$HOME/far:$PATH" SHELL="$HOME/far/shell" sh -c "$(tail -n 1 "$HOME/ssh.args.1")"; }
+far_end() { PATH="$HOME/far:$path" SHELL="$HOME/far/shell" sh -c "$(tail -n 1 "$HOME/ssh.args.1")"; }
 # No $TMUX (this may itself be run inside a tmux), and a socket folder of its
 # own, so that nothing is asked of the tmux of whoever runs this.
 et_hosts=""
-tm() { env -u TMUX -u TM_WINDOW PATH="$stubs:$PATH" TMUX_TMPDIR="$HOME/tmx" TM_ET_HOSTS="$et_hosts" "$HOME/dotfiles/bin/tm" "$@"; }
+tm() { env -u TMUX -u TM_WINDOW PATH="$stubs:$path" TMUX_TMPDIR="$HOME/tmx" TM_ET_HOSTS="$et_hosts" "$HOME/dotfiles/bin/tm" "$@"; }
 
 plan fail
 status=0; out=$(tm box: 2>&1) || status=$?
@@ -480,9 +486,9 @@ ok "Tab offers the hosts of ~/.ssh/config"
 # Inside a tmux: a window named NAME@HOST, and the same one when asked again.
 if tmux_new_enough; then
     tmux_socket=$HOME/tmux.sock
-    PATH="$stubs:$PATH" tmux -S "$tmux_socket" -f /dev/null new-session -d -s here -x 80 -y 24
+    PATH="$stubs:$path" tmux -S "$tmux_socket" -f /dev/null new-session -d -s here -x 80 -y 24
     pane=$(t display-message -p -t here '#{pane_id}')
-    inside() { env -u TM_WINDOW PATH="$stubs:$PATH" TMUX="$tmux_socket,0,0" TMUX_PANE="$pane" TM_ET_HOSTS="" "$HOME/dotfiles/bin/tm" "$@"; }
+    inside() { env -u TM_WINDOW PATH="$stubs:$path" TMUX="$tmux_socket,0,0" TMUX_PANE="$pane" TM_ET_HOSTS="" "$HOME/dotfiles/bin/tm" "$@"; }
     plan stay stay
     inside box:work
     sleep 1
@@ -492,6 +498,16 @@ if tmux_new_enough; then
     [ "$(t display-message -p -t here '#{window_name}')" = work@box ] || fail "the window work@box is not the one shown"
     { [ "$(calls)" -eq 1 ] && grep -qx box "$HOME/ssh.args.1"; } || fail "the window should hold one connection to box"
     ok "inside tmux, a session on another machine gets one window, NAME@HOST"
+    # Closing the window ends the connection: nothing goes on behind it.
+    standin=$(cat "$HOME/ssh.pid")
+    kill -0 "$standin" 2>/dev/null || fail "the stand-in ssh is not running in the window"
+    t kill-window -t here:work@box
+    gone=""
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        if kill -0 "$standin" 2>/dev/null; then sleep 0.5; else gone=yes; break; fi
+    done
+    [ -n "$gone" ] || { kill "$standin"; fail "closing the window left the connection running without a terminal"; }
+    ok "closing that window ends tm and its connection"
     t kill-server
     tmux_socket=""
 else

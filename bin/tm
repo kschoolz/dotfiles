@@ -121,11 +121,18 @@ by_ssh() {
     # Only a broken connection is made again, and only if there was one: a
     # host that never answered (a misspelt name, a refused key) is an error
     # to show, not something to repeat for ever. LocalCommand is how ssh says
-    # that it got in: it runs here, once the other side has let us in.
-    marker=$(mktemp "${TMPDIR:-/tmp}/tm.XXXXXX") || exit
-    trap 'rm -f "$marker"' EXIT
-    trap 'exit 130' INT HUP TERM
+    # that it got in: it runs here, once the other side has let us in, and
+    # sends this shell a signal. The shell acts on it when ssh has ended,
+    # which is when it is looked at.
+    #
+    # No other signal is caught, least of all the hangup of a closed window:
+    # a shell that catches it waits for its ssh first, and the ssh, never
+    # told, stays behind without a terminal. Left alone, the shell ends at
+    # once and the system hangs up what it had started.
+    was_in=
+    just_in=
     quiet=
+    trap 'just_in=1' USR1
     while :; do
         # - ServerAlive...: ask the other side every 15 s whether it is
         #   there, and give up after 3 silences. Without it a dead network
@@ -139,24 +146,23 @@ by_ssh() {
         #   -lc), which knows the PATH of that machine: a tmux from Homebrew
         #   is not on the PATH ssh gives a bare command. "$1" is the name.
         # $quiet is LogLevel=QUIET on a later try: while the network is
-        # away, the line below says so once, not ssh every few seconds.
+        # away, the lines below say so once, not ssh every few seconds.
         # shellcheck disable=SC2086,SC2016  # $quiet is two words or none; $SHELL and $1 are for the other side
         ssh -t $quiet \
             -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=10 \
             -o ControlMaster=no -o ControlPath=none \
-            -o PermitLocalCommand=yes -o LocalCommand="echo connected >'$marker'" \
+            -o PermitLocalCommand=yes -o LocalCommand="kill -USR1 $$" \
             "$host" 'exec "$SHELL" -lc '\''exec tmux new-session -A -s "$1"'\'' tm '"$(quoted_name)"
         status=$?
-        if [ "$status" -ne 255 ] || [ ! -s "$marker" ]; then
+        if [ -n "$just_in" ]; then was_in=1; fi
+        if [ "$status" -ne 255 ] || [ -z "$was_in" ]; then
             return "$status"
         fi
-        # "connected" is ssh's word from this last try: a connection that
-        # was up has just been lost. Said once for each loss; the marker
-        # then reads "waiting" until ssh is in again.
-        if [ "$(cat "$marker")" = connected ]; then
+        # A connection that was up has just been lost: said once for each.
+        if [ -n "$just_in" ]; then
             echo "tm: the connection to $host is gone; the session goes on there." >&2
             echo "tm: connecting again until it works (Ctrl-C to stop)..." >&2
-            echo waiting >"$marker"
+            just_in=
         fi
         quiet='-o LogLevel=QUIET'
         sleep 3
