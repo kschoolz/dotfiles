@@ -47,8 +47,8 @@ state() {
     (
         cd "$HOME"
         find . -mindepth 1 -maxdepth 1 ! -name dotfiles | sort
-        for l in .inputrc .vimrc .tmux.conf; do readlink "$l" 2>/dev/null || echo "no $l"; done
-        cat .bashrc .zshrc .bash_profile 2>/dev/null || true
+        for l in .inputrc .editrc .vimrc .tmux.conf .gitignore_global; do readlink "$l" 2>/dev/null || echo "no $l"; done
+        cat .bashrc .zshrc .bash_profile .gitconfig 2>/dev/null || true
         ls -A1 dotfiles
     ) | cksum
 }
@@ -58,15 +58,21 @@ echo "A. A new machine"
 new_home
 # Like Ubuntu's: it sets a small history limit before our line is reached.
 printf '%s\n' '# the system bashrc' 'SYSTEM_BASHRC=kept' 'HISTSIZE=1000' 'HISTFILESIZE=2000' > .bashrc
-printf '%s\n' '# the system profile' > .profile
+# Also like Ubuntu's: a login bash reads ~/.profile, which passes on to ~/.bashrc.
+# shellcheck disable=SC2016  # the $ are for the shell that reads .profile
+printf '%s\n' '# the system profile' '[ -n "$BASH_VERSION" ] && [ -f "$HOME/.bashrc" ] && . "$HOME/.bashrc"' > .profile
 i=1; while [ "$i" -le 30 ]; do echo "echo old $i"; i=$((i + 1)); done > .bash_history
 before=$(state)
 ./dotfiles/makelink.sh -n >/dev/null
 [ "$(state)" = "$before" ] || fail "the dry run changed something"
 ok "the dry run changes nothing"
 ./dotfiles/makelink.sh >/dev/null
-linked inputrc; linked vimrc; linked tmux.conf
-ok "inputrc, vimrc and tmux.conf are linked"
+linked inputrc; linked editrc; linked vimrc; linked tmux.conf; linked gitignore_global
+ok "inputrc, editrc, vimrc, tmux.conf and gitignore_global are linked"
+# No ~/.gitconfig existed, so one was made that only includes the shared file.
+[ "$(git config --global --includes --get pull.ff)" = only ] || fail "git does not see the shared pull.ff through ~/.gitconfig"
+[ "$(git config --global --includes --get alias.st)" = "status --short --branch" ] || fail "git does not see the shared aliases"
+ok "git reads the shared settings through an include in ~/.gitconfig"
 grep -q 'SYSTEM_BASHRC=kept' .bashrc || fail "the machine's own .bashrc lost its contents"
 [ "$(grep -c 'shell/bash.sh' .bashrc)" = 1 ] || fail ".bashrc should have exactly one source line"
 ok "the machine's .bashrc is kept and gains one line"
@@ -85,6 +91,14 @@ if command -v zsh >/dev/null 2>&1; then
     python3 "$src/tests/shell_session.py" zsh
 else
     echo "  zsh is not installed here: skipped"
+fi
+
+# libedit reads ~/.editrc, not ~/.inputrc. On macOS Apple's sqlite3 and python3
+# are built on it; elsewhere they use readline and there is nothing to check.
+if [ "$(uname -s)" = Darwin ]; then
+    python3 "$src/tests/shell_session.py" editrc
+else
+    echo "  ~/.editrc: no libedit programs to try here (macOS only): skipped"
 fi
 
 echo "D. A non-interactive shell"
@@ -129,6 +143,7 @@ grep -q 'my own tmux file' .tmux.conf || fail "a .tmux.conf that is not our link
 [ ! -e .bashrc ] || fail "the .bashrc the install had created was not removed"
 [ ! -e .bash_profile ] || fail "the .bash_profile the install had created was not removed"
 [ ! -e .zshrc ] || fail "the .zshrc the install had created was not removed"
+[ ! -e .gitconfig ] || fail "the .gitconfig the install had created was not removed"
 [ -e .shellrc.local ] || fail "undo removed ~/.shellrc.local"
 [ -d dotfiles ] || fail "undo removed the clone"
 [ -d .dotfiles-backup ] || fail "undo removed the backups"
@@ -138,10 +153,19 @@ new_home
 printf '%s\n' '# the system bashrc' 'SYSTEM_BASHRC=kept' > .bashrc
 printf '%s\n' '# the system profile' > .profile
 cp .bashrc bashrc.before
+# A machine with its own git settings: they must win over the shared ones.
+printf '[user]\n\tname = Test Person\n[pull]\n\tff = false\n' > .gitconfig
+cp .gitconfig gitconfig.before
 ./dotfiles/makelink.sh >/dev/null
+[ "$(head -1 .gitconfig | cut -c1-9)" = "[include]" ] || fail "the include is not at the top of ~/.gitconfig"
+[ "$(git config --global --includes --get user.name)" = "Test Person" ] || fail "the machine's own git name was lost"
+[ "$(git config --global --includes --get pull.ff)" = false ] || fail "the machine's own pull.ff did not override the shared one"
+[ "$(git config --global --includes --get fetch.prune)" = true ] || fail "the shared git settings are not read"
+ok "an existing ~/.gitconfig keeps its settings, which override the shared ones"
 ./dotfiles/makelink.sh -u >/dev/null
 cmp -s .bashrc bashrc.before || fail "after install and undo the system .bashrc differs from before"
-ok "a system .bashrc is byte-for-byte as before after install and undo"
+cmp -s .gitconfig gitconfig.before || fail "after install and undo ~/.gitconfig differs from before"
+ok "a system .bashrc and ~/.gitconfig are byte-for-byte as before after install and undo"
 gone=$(state)
 ./dotfiles/makelink.sh -u >/dev/null
 [ "$(state)" = "$gone" ] || fail "a second undo changed something"

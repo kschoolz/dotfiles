@@ -26,10 +26,39 @@ bindkey '^E' end-of-line
 # in the middle of the line. These two have no such limit.
 bindkey '^W' backward-kill-word
 bindkey '^?' backward-delete-char
-# k and j in command mode: with something already typed, walk only the history
-# lines that start with the same word.
-bindkey -M vicmd 'k' up-line-or-search
-bindkey -M vicmd 'j' down-line-or-search
+# Up and Down, and k and j after Esc: with something already typed, walk only
+# the history lines that begin with it; on an empty line, all of them. The
+# same as the inputrc gives bash. Terminals send an arrow key in one of two
+# forms, hence each twice.
+autoload -Uz up-line-or-beginning-search down-line-or-beginning-search
+zle -N up-line-or-beginning-search
+zle -N down-line-or-beginning-search
+for _dp_map in viins vicmd; do
+    bindkey -M $_dp_map '^[[A' up-line-or-beginning-search
+    bindkey -M $_dp_map '^[OA' up-line-or-beginning-search
+    bindkey -M $_dp_map '^[[B' down-line-or-beginning-search
+    bindkey -M $_dp_map '^[OB' down-line-or-beginning-search
+done
+unset _dp_map
+bindkey -M vicmd 'k' up-line-or-beginning-search
+bindkey -M vicmd 'j' down-line-or-beginning-search
+
+#---------------------------------------------------------------------
+# Tab completion
+#---------------------------------------------------------------------
+# zsh's full completion system: Tab knows git's subcommands and branches, a
+# command's options, ssh hosts. macOS does not switch it on; Debian and Ubuntu
+# do in their system zshrc, and then compdef exists and this is skipped.
+# -i: when a completion folder is writable by other users, leave its files
+# out and carry on. Without it zsh stops every new shell with a question,
+# which is what Homebrew's folders provoke on many Macs.
+if (( ! $+functions[compdef] )); then
+    autoload -Uz compinit
+    compinit -i
+fi
+# As the inputrc does for bash: ignore upper and lower case, color the list.
+zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'
+zstyle ':completion:*' list-colors ${(s.:.)${LS_COLORS:-di=01;36}}
 
 #---------------------------------------------------------------------
 # History: long, dated, and written as it happens (the twin of bash.sh's)

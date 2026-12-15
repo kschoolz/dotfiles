@@ -9,7 +9,8 @@ Began from http://blog.smalleycreative.com/tutorials/using-git-and-github-to-man
 
 | Path | What it is | How it reaches the machine |
 |---|---|---|
-| `config_files/inputrc`, `vimrc`, `tmux.conf` | Files that are wholly mine | Symlinked to `~/.<name>` |
+| `config_files/inputrc`, `editrc`, `vimrc`, `tmux.conf`, `gitignore_global` | Files that are wholly mine | Symlinked to `~/.<name>` |
+| `config_files/gitconfig` | Git settings for every machine | An `[include]` added at the top of the machine's own `~/.gitconfig` |
 | `shell/common.sh` | Editor, pager, colors, aliases; shared by bash and zsh | Sourced by the two files below |
 | `shell/bash.sh`, `shell/zsh.sh` | Prompt, vi keys and other per-shell settings | One line added to the machine's own `~/.bashrc` / `~/.zshrc` |
 | `makelink.sh` | Makes the links and adds the lines | Run by hand |
@@ -28,6 +29,19 @@ Began from http://blog.smalleycreative.com/tutorials/using-git-and-github-to-man
   happens so closing a window loses nothing. A command typed after a leading
   space is not recorded. bash keeps it in `~/.bash_history_long` (see
   `shell/bash.sh` for why not `~/.bash_history`).
+- **Tab completion** that ignores case, lists the candidates at the first Tab
+  and colors them. In zsh the full completion system is on: git subcommands
+  and branches, options, ssh hosts.
+- **Up and Down** (and `k`/`j` after Esc) walk only the history lines that
+  begin with what is already typed.
+- **Ctrl-A, Ctrl-E, Ctrl-L** work while typing, although vi mode is on.
+- **Vi keys in macOS's own `python3` and `sqlite3`**, through `~/.editrc`.
+- **Git:** a pull that cannot fast-forward stops instead of merging; the first
+  push of a branch sets its upstream; new repos start on `main`; deleted
+  remote branches are pruned; diffs show moved lines; conflicts show the
+  original text; the diff is shown while writing a commit message;
+  `.DS_Store` and vim swap files are ignored everywhere; `git st`, `git lg`,
+  `git last`, `git unstage`.
 - **Where `fzf` is installed:** Ctrl-R searches the history in a filterable
   list, Ctrl-T picks a file.
 - **Where `zoxide` is installed:** `z part-of-a-name` jumps to a folder visited
@@ -35,9 +49,11 @@ Began from http://blog.smalleycreative.com/tutorials/using-git-and-github-to-man
 - **Aliases:** `ll`, `l.` (hidden files), `bk` (up one folder), `grep` with
   extended regular expressions, colored `ls` and `tree`.
 
-The machine's own `~/.bashrc` and `~/.zshrc` are never replaced, only given one
-line, because the system's copies carry history, completion and whatever
-installers have added.
+The machine's own `~/.bashrc`, `~/.zshrc` and `~/.gitconfig` are never
+replaced, only given one line (git: two), because the system's copies carry
+history, completion, the name and email for commits, and whatever installers
+have added. In `~/.gitconfig` the include sits at the top, so anything the
+machine sets itself wins over the shared file.
 
 ## New computer
 

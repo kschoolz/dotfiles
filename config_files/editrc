@@ -1,0 +1,4 @@
+# libedit: the line editor of programs that do not use readline and so never
+# read ~/.inputrc. On macOS that is Apple's own python3 and sqlite3, among
+# others. One line gives them vi keys as well.
+bind -v

@@ -119,6 +119,8 @@ def check(condition, what):
 def main():
     name = sys.argv[1]
     home = os.environ["HOME"]
+    if name == "editrc":
+        return editrc()
 
     # The (ins)/(cmd) marker in bash is drawn by readline 7 or newer, which
     # arrived with bash 4.4. macOS still ships bash 3.2, where the two inputrc
@@ -157,13 +159,36 @@ def main():
     sh.expect(r"^aZb$", "Left arrow in insert mode")
     print("  ok: arrow keys work in insert mode")
 
-    # zsh's vi insert mode has no Ctrl-A and stops Backspace at the point
-    # where insert mode was entered; shell/zsh.sh puts both right. (readline,
-    # and so bash, never had the Backspace limit.)
+    # Vi insert mode has no Ctrl-A of its own, in readline or in zsh; the
+    # inputrc and shell/zsh.sh add it.
+    sh.send("two\x01echo one \r")
+    sh.expect(r"^one two$", "Ctrl-A goes to the start of the line in insert mode")
+    print("  ok: Ctrl-A goes to the start of the line in insert mode")
+
+    # Up with something typed finds the last line that began the same way,
+    # not simply the last line (which here is `true`).
+    sh.run("echo alpha-1", "ENDA")
+    sh.run("true", "ENDB")
+    sh.send("echo al\x1b[A\r")
+    sh.expect(r"^alpha-1$", "Up searches the history by what is already typed")
+    print("  ok: Up searches the history by what is already typed")
+    sh.run("true", "ENDB2")
+
+    # Tab completes whatever the case. (In zsh this also shows that the
+    # completion system is on: its matcher does nothing without it.)
+    sh.run(f"mkdir CaseDir-{name}", "ENDC")
+    sh.send(f"cd casedir-{name[0]}\t", pause=0.6)
+    sh.send("\r")
+    out = sh.run("pwd", "ENDD")
+    check(re.search(rf"/CaseDir-{name}$", out, re.MULTILINE), "Tab completes a name typed in the wrong case")
+    sh.run("cd ~", "ENDD2")
     if name == "zsh":
-        sh.send("two\x01echo one \r")
-        sh.expect(r"^one two$", "Ctrl-A goes to the start of the line in insert mode")
-        print("  ok: Ctrl-A goes to the start of the line in insert mode")
+        out = sh.run('print "comp=$+_comps[git]"', "ENDE")
+        check("comp=1" in out, "zsh's completion system is on (it knows git)")
+
+    # zsh's vi insert mode stops Backspace at the point where insert mode was
+    # entered; shell/zsh.sh puts that right. (readline never had the limit.)
+    if name == "zsh":
         sh.send("echo abX")
         sh.send("\x1b", pause=0.3)
         sh.send("a")
@@ -283,7 +308,40 @@ def main():
             lines = sum(1 for _ in f)
         check(lines >= 5000, f"a long history survives the system bashrc's 2000-line limit ({lines} lines)")
 
+    # A login shell (every terminal window on a Mac, an ssh session on Linux)
+    # takes a different path through the system's files before it reaches ours.
+    login = Shell([name, "-l"])
+    start = login.expect(PROMPT, f"a login {name} reaches the prompt")
+    check(not STARTUP_ERRORS.search(start), f"no error while a login {name} starts")
+    check("Welcome back" in start, "a login shell prints the greeting")
+    login.send("exit\r")
+    login.wait_exit()
+
     print(f"  {name}: all checks passed")
+
+
+def editrc():
+    """Vi keys in programs built on libedit (macOS's own sqlite3 and python3),
+    which ~/.editrc switches on. Each types a line without its first letter,
+    then Esc, 0 (start of line), i and the letter: in vi mode that repairs the
+    line, otherwise the keys land in it and it fails."""
+    for argv, prompt, line, first in (
+        (["/usr/bin/sqlite3"], r"sqlite> ", "elect 34;", "s"),
+        (["/usr/bin/python3", "-q"], r">>> ", "rint(34)", "p"),
+    ):
+        if not os.path.exists(argv[0]):
+            print(f"  {argv[0]} is not here: skipped")
+            continue
+        sh = Shell(argv)
+        sh.expect(prompt, f"{argv[0]} starts")
+        sh.send(line)
+        sh.send("\x1b", pause=0.4)
+        for key in "0i" + first:
+            sh.send(key)
+        sh.send("\r")
+        sh.expect(r"^34$", f"vi keys work in {argv[0]} through ~/.editrc")
+        print(f"  ok: vi keys work in {argv[0]} through ~/.editrc")
+        os.kill(sh.pid, 15)
 
 
 if __name__ == "__main__":

@@ -11,14 +11,16 @@
 #
 # Two kinds of file, handled differently on purpose:
 #
-#  - Files that are wholly ours (inputrc, vimrc, tmux.conf) become symlinks
-#    from ~/.<name> into config_files/, so an edit in either place is the same
-#    edit and `git diff` shows it.
+#  - Files that are wholly ours (inputrc, editrc, vimrc, tmux.conf,
+#    gitignore_global) become symlinks from ~/.<name> into config_files/, so an
+#    edit in either place is the same edit and `git diff` shows it.
 #
 #  - ~/.bashrc and ~/.zshrc stay the machine's own. The distribution's copy
 #    carries history, completion and whatever installers have appended since,
 #    so replacing it loses things. We add one line that sources shell/bash.sh
-#    or shell/zsh.sh instead.
+#    or shell/zsh.sh instead. ~/.gitconfig is treated the same way: it holds
+#    the machine's name and email and is written by `git config --global`, so
+#    it gets an [include] of config_files/gitconfig at its top.
 #
 # Anything this script displaces is moved to ~/.dotfiles-backup/<time>/, never
 # deleted, and never into the repo: this repo is public, and a backed-up rc
@@ -34,7 +36,7 @@
 set -u
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)   # wherever the clone is
-links="inputrc vimrc tmux.conf"                          # config_files/<name> -> ~/.<name>
+links="inputrc editrc vimrc tmux.conf gitignore_global"   # config_files/<name> -> ~/.<name>
 backup=$HOME/.dotfiles-backup/$(date +%Y-%m-%d_%H%M%S)
 marker="# dotfiles repo (line added by makelink.sh)"
 
@@ -108,6 +110,7 @@ if [ "$undo" = 1 ]; then
     remove_source_line "$HOME/.bashrc"
     remove_source_line "$HOME/.zshrc"
     remove_source_line "$HOME/.bash_profile"
+    remove_source_line "$HOME/.gitconfig"
     say "Done. Left in place, remove by hand if wanted:"
     say "  $repo  (the clone)"
     [ -e "$HOME/.shellrc.local" ] && say "  $HOME/.shellrc.local  (this machine's own settings)"
@@ -157,6 +160,31 @@ add_source_line "$HOME/.bashrc" bash.sh
 # zsh only where it is in use: installed, or already configured.
 if command -v zsh >/dev/null 2>&1 || [ -e "$HOME/.zshrc" ]; then
     add_source_line "$HOME/.zshrc" zsh.sh
+fi
+
+# 3b. The shared git settings, as an [include] at the TOP of the machine's own
+# ~/.gitconfig: git reads top to bottom and the later value wins, so whatever
+# the machine sets below it overrides the shared file. Both lines carry the
+# marker so that -u finds them. `~/` instead of $HOME because git, unlike the
+# shell, expands only that.
+# shellcheck disable=SC2088  # that ~ is for git to expand, not the shell
+case "$repo" in
+    "$HOME"/*) git_ref="~/${repo#"$HOME"/}" ;;
+    *)         git_ref=$repo ;;
+esac
+if [ -f "$HOME/.gitconfig" ] && grep -qF "config_files/gitconfig" "$HOME/.gitconfig"; then
+    say "$HOME/.gitconfig already includes config_files/gitconfig"
+else
+    say "Adding the include of config_files/gitconfig to the top of $HOME/.gitconfig"
+    if [ "$dry" != 1 ]; then
+        rest=
+        [ -f "$HOME/.gitconfig" ] && rest=$(cat "$HOME/.gitconfig")
+        {
+            printf '[include]  %s\n' "$marker"
+            printf '\tpath = %s/config_files/gitconfig  %s\n' "$git_ref" "$marker"
+            [ -n "$rest" ] && printf '%s\n' "$rest"
+        } > "$HOME/.gitconfig"
+    fi
 fi
 
 # 4. A bash login shell (every terminal window on a Mac, an ssh session on

@@ -1,0 +1,52 @@
+# Git settings shared by every machine.
+#
+# This file is not ~/.gitconfig. makelink.sh puts an [include] of it at the
+# top of the machine's own ~/.gitconfig, which stays the machine's: name and
+# email live there (this repo is public), `git config --global` and tools such
+# as gh keep writing there, and because git reads top to bottom, anything set
+# there overrides what is set here.
+#
+# Only settings that every git since about 2.25 understands, or ignores
+# without complaint: this file also lands on servers with old versions.
+
+[pull]
+	# A pull that cannot simply move forward stops and says so, instead of
+	# quietly making a merge commit. Rebase or merge then is a decision.
+	ff = only
+
+[push]
+	# The first push of a new branch sets its upstream; no
+	# "has no upstream branch" error. (Git older than 2.37 ignores this.)
+	autoSetupRemote = true
+
+[init]
+	defaultBranch = main
+
+[fetch]
+	# Forget remote branches that were deleted on the server.
+	prune = true
+
+[diff]
+	# histogram lines up moved and repeated code better than the default;
+	# colorMoved shows a moved block in its own colors, not as delete + add.
+	algorithm = histogram
+	colorMoved = default
+
+[merge]
+	# Conflict markers also show the text both sides started from. (The
+	# tidier zdiff3 needs git 2.35, and older versions stop with an error.)
+	conflictStyle = diff3
+
+[commit]
+	# Show the diff below the message while writing it.
+	verbose = true
+
+[core]
+	# Linked from config_files/gitignore_global by makelink.sh.
+	excludesFile = ~/.gitignore_global
+
+[alias]
+	st = status --short --branch
+	lg = log --graph --oneline --decorate
+	last = log -1 --stat
+	unstage = reset HEAD --

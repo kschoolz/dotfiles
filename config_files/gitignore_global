@@ -1,0 +1,11 @@
+# Ignored in every repository on this machine: leftovers of the system and the
+# editor, never of a project. What a project produces belongs in its own
+# .gitignore, so that everyone who clones it gets the rule.
+
+# macOS Finder
+.DS_Store
+
+# vim swap, backup and undo files
+.*.sw?
+*~
+.*.un~
