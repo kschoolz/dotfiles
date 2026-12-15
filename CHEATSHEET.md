@@ -32,7 +32,7 @@ In tmux, Ctrl-A is the *prefix*: it comes before every tmux key.
 | Press or type | What happens |
 |---|---|
 | `tm` | Enter this project's session, starting it if needed: named after the git repository I am in, or the folder. `tm NAME` for any other; Tab lists them. |
-| `tm thebrain:` | The same on another machine: its session `main`, over ssh (`tm HOST:NAME` for any other). Comes back by itself after sleep or a lost network. |
+| `tm HOST:` | The same on another machine, by a name ssh knows: its session `main`, over ssh (`tm HOST:NAME` for any other). Comes back by itself after sleep or a lost network. |
 | `Ctrl-A s` | Pick another session from a list, with a preview. No detaching needed. |
 | `Ctrl-A \|` &nbsp; `Ctrl-A -` | Split into left and right; into top and bottom. Same folder as the pane I am in. |
 | `Ctrl-A h` `j` `k` `l` | Go to the pane on the left, below, above, right. Or click it. |
@@ -269,7 +269,7 @@ from here.
 | Typed inside tmux here | A window `NAME@HOST` in this session, with that machine's tmux inside (below). Typed again, it goes to that window. Closing the window ends the connection, not the session there. |
 
 Eternal Terminal instead of ssh, for the hosts that run its server: name
-them in `~/.shellrc.local`, `export TM_ET_HOSTS="thebrain other"`. `et` keeps
+them in `~/.shellrc.local`, `export TM_ET_HOSTS="box1 box2"`. `et` keeps
 one connection alive through sleep and a change of network, with no wait and
 no reconnecting. While it cannot reach its server, `tm` says so and uses ssh.
 
