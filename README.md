@@ -59,6 +59,36 @@ history, completion, the name and email for commits, and whatever installers
 have added. In `~/.gitconfig` the include sits at the top, so anything the
 machine sets itself wins over the shared file.
 
+## One set of rules for every tool
+
+The terminal, tmux, the shell and vim each have their own defaults for the
+same things. Here they are set to agree, and a change to one of them should
+keep it so:
+
+| Rule | iTerm2 | tmux | bash and zsh | vim |
+|---|---|---|---|---|
+| A dark background | Tango Dark | a dark grey status line | prompt and `ls` colors chosen for it | `background=dark` |
+| The same color for the same thing | | machine name in bold cyan | machine name in bold cyan; `ls` colors alike on macOS and Linux | |
+| vi keys | | copy mode, command line | command line | |
+| `Esc` acts at once | sends it at once | waits 10 ms | waits 50 ms | waits 50 ms |
+| The cursor shows the mode: thin bar typing, block otherwise | draws it | passes it on | sets it | sets it |
+| The mouse belongs to the program; Option-drag (Shift on Linux) gives it to the terminal | | wheel, click, drag | | wheel, click, drag |
+| The wheel scrolls what is under it | | history, or arrow keys to `less` and `man` | | its own buffer |
+| 100,000 lines kept | scrollback | per pane | history | |
+| New panes, tabs and windows start in the current folder | tabs and splits | windows and panes | | |
+| A copy reaches the system clipboard | selection | `y`, drag | | not set: see below |
+| `Ctrl-S` goes to the program | | | `stty -ixon` | |
+
+Known seams, left as they are on purpose:
+
+- `Ctrl-A` is tmux's prefix and the shell's "start of line"; inside tmux the
+  second is `Ctrl-A Ctrl-A`.
+- vim's `y` stays inside vim. `"+y` copies to the system clipboard; making
+  every yank and delete do so (`set clipboard=unnamed`) is a matter of taste.
+- Panes are moved between with `Ctrl-A h j k l`, vim's own windows with
+  `Ctrl-W h j k l`: two sets, because the single-key schemes for both take
+  `Ctrl-L` and `Ctrl-K` away from the shell.
+
 ## tmux as the window manager
 
 One terminal window, and tmux makes the windows and panes inside it; the
@@ -183,7 +213,7 @@ the iTerm2 profile changed.
 real one: the install on a new machine and on an old-layout machine, then a
 real bash and zsh session (prompt, vi keys, aliases), then the iTerm2 profiles
 (sound, nothing private in them, copied on macOS only) and `tmux.conf` in a
-real tmux. GitHub runs it on every
+real tmux, the mouse wheel included, and `vimrc` in vim. GitHub runs it on every
 push on Ubuntu and macOS, together with `shellcheck`; a red mark on a commit
 means do not pull it onto a machine yet.
 

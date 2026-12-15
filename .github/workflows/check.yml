@@ -26,16 +26,16 @@ jobs:
       # fzf, zoxide and tmux are optional for the dotfiles; installed here so
       # that their setup is tested. Ubuntu's fzf is old enough to take the fallback
       # path, Homebrew's is current.
-      - name: Install zsh, shellcheck, fzf, zoxide and tmux (Ubuntu)
+      - name: Install zsh, shellcheck, fzf, zoxide, tmux and vim (Ubuntu)
         if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh shellcheck fzf zoxide tmux
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh shellcheck fzf zoxide tmux vim
 
       - name: Install fzf, zoxide and tmux (macOS)
         if: runner.os == 'macOS'
         run: HOMEBREW_NO_AUTO_UPDATE=1 brew install fzf zoxide tmux
 
       - name: Shell versions
-        run: bash --version | head -1; zsh --version; python3 --version; git --version; fzf --version; zoxide --version; tmux -V
+        run: bash --version | head -1; zsh --version; python3 --version; git --version; fzf --version; zoxide --version; tmux -V; vim --version | head -1
 
       - name: Syntax
         run: |

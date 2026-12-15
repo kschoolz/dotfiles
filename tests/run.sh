@@ -20,7 +20,10 @@
 #      macOS makelink.sh copies it into iTerm2's folder and -u takes it out
 #      again; on Linux, and on a Mac without iTerm2, nothing is touched.
 #   H. tmux reads tmux.conf without complaint and ends up with the settings
-#      it promises (skipped where tmux is missing or older than 3.2).
+#      it promises, and the mouse wheel does the right thing in less, in vim
+#      and at a prompt (skipped where tmux is missing or older than 3.2).
+#   I. vim reads vimrc without complaint and has the settings that make it
+#      act like the shell and tmux (skipped where vim is missing).
 #
 # Written for the bash 3.2 that macOS ships: no arrays, no ${var,,}.
 ############################
@@ -331,9 +334,27 @@ if tmux_new_enough; then
     [ "$(t list-panes -t check -F '#{pane_current_path}' | sort -u)" = "$HOME/somewhere" ] || fail "a split did not start in the folder of its pane"
     ok "a split starts in the folder of the pane it was made from"
     t kill-server
+    # The wheel needs a tmux with a terminal attached: shell_session.py plays
+    # the terminal, on the same socket so that a failure is cleaned up here.
+    python3 "$src/tests/shell_session.py" tmux "$tmux_socket"
     tmux_socket=""
 else
     echo "  tmux 3.2 or newer is not installed here: skipped"
+fi
+
+echo "I. vimrc"
+if command -v vim >/dev/null 2>&1; then
+    new_home
+    # -es: no screen, commands only. cquit ends vim with a failure; v:errmsg
+    # holds the last error, so a line of the vimrc that this vim rejects
+    # shows up here. A vim built without the mouse (Debian's vim-tiny) is
+    # excused from having it on.
+    vim -N -u "$HOME/dotfiles/config_files/vimrc" -es \
+        -c 'if v:errmsg != "" || !&ttimeout || &ttimeoutlen != 50 || &t_SI !~ "6 q" || (has("mouse") && &mouse !=# "a") | cquit | endif' \
+        -c 'qa!' </dev/null || fail "vim rejects a line of vimrc, or lacks the short Esc wait, the cursor shapes or the mouse"
+    ok "vim reads vimrc; Esc waits 50 ms, the cursor shows the mode, the mouse is on"
+else
+    echo "  vim is not installed here: skipped"
 fi
 
 echo "All checks passed."

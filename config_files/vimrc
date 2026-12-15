@@ -35,3 +35,27 @@ set statusline+=%c,     "cursor column
 set statusline+=%l/%L   "cursor line/total lines
 set statusline+=\ %P    "percent through file
 
+" --- Acting like the rest of the terminal (shell, tmux) ---
+" Esc: the shell waits 50 ms after an Esc to see whether it begins an arrow or
+" function key, tmux 10 ms. Without these two lines vim waits a whole second
+" (timeoutlen), so Esc followed by O hangs before it opens the line. ttimeout
+" is for such key codes only; mappings keep the full second.
+set ttimeout
+set ttimeoutlen=50
+
+" The cursor shows the mode the way the shell prompt does: a thin bar while
+" typing, a block otherwise, and an underline while replacing (R).
+let &t_SI = "\e[6 q"
+let &t_SR = "\e[4 q"
+let &t_EI = "\e[2 q"
+
+" The mouse, as in tmux: the wheel scrolls, a click puts the cursor there, a
+" drag selects (visual mode) or moves the border between two windows. To
+" select with the terminal instead, hold Option (iTerm2) or Shift (Linux).
+" sgr is the mouse protocol that also works inside tmux and past column 223.
+if has('mouse')
+    set mouse=a
+    if has('mouse_sgr')
+        set ttymouse=sgr
+    endif
+endif

@@ -23,6 +23,7 @@ In tmux, Ctrl-A is the *prefix*: it comes before every tmux key.
 | `Ctrl-A` / `Ctrl-E` | Start / end of the line, without leaving typing mode. |
 | `Ctrl-W` | Delete the word before the cursor. |
 | `Ctrl-L` | Clear the screen. |
+| the mouse wheel | Scrolls whatever is under it: a pane's history, `less`, `man`, vim. |
 | a space, then the command | The command is not saved in the history. |
 | `ll` &nbsp; `l.` &nbsp; `bk` | Long listing with hidden files; hidden files only; up one folder. |
 
@@ -87,6 +88,9 @@ The line is edited like a line in vim. Typing mode is where a new line starts.
 
 The keys that work *while typing*, so `Esc` is not needed for them: `Ctrl-A`,
 `Ctrl-E`, `Ctrl-W`, `Ctrl-L`, `Ctrl-R`, `Ctrl-T`, `Up`, `Down`, `Tab`.
+
+`Ctrl-S` does not freeze the terminal here, as it does by default; it reaches
+the program. (If a terminal elsewhere ever freezes: `Ctrl-Q`.)
 
 The same vi keys work in other programs that read a line: `python3`,
 `sqlite3`, `psql`, `gdb` (through `~/.inputrc`, and on macOS `~/.editrc`).
@@ -154,7 +158,7 @@ A folder has to be visited once before `z` knows it.
 |---|---|
 | `ll` | `ls -la` |
 | `l.` | `ls -d .*`: hidden files only |
-| `ls` | colored; folders in bold cyan |
+| `ls` | colored, the same on the Mac and on Linux: folders and links bold cyan, programs bold green |
 | `bk` | `cd ..` |
 | `grep` | `grep -E --color=auto`: extended regular expressions, matches colored |
 | `tree` | `tree -C`: colored |
@@ -235,8 +239,9 @@ terminal may access clipboard" is on.
 
 ### Mouse
 
-Wheel: scroll a pane's history. Click: choose a pane, or a window in the
-status line. Drag a border: resize. Drag over text: select and copy with tmux
+Wheel: scroll what is under it. At a prompt that is the pane's history; in
+`less`, `man`, `git log` or vim it is that program. Click: choose a pane, or
+a window in the status line. Drag a border: resize. Drag over text: select and copy with tmux
 (panes are respected). **Option-drag** (Shift-drag on Linux): select with the
 terminal instead, straight across panes.
 
@@ -252,7 +257,7 @@ end names the machine each tmux runs on.
 | Press | What happens |
 |---|---|
 | `?` | All keys with descriptions. |
-| `:` | tmux's command line, for anything without a key (`:swap-window -t 1`). |
+| `:` | tmux's command line, for anything without a key (`:swap-window -t 1`). Edited like the shell's: vi keys after `Esc`; `q` then closes it. |
 | `r` | Read `~/.tmux.conf` again after changing it. |
 | `t` | A big clock. Any key closes it. |
 
@@ -282,6 +287,12 @@ iTerm2 picks the new copy up at once.
 ## vim
 
 What `vimrc` sets, not vim itself:
+
+- **It acts like the shell and tmux.** `Esc` takes effect at once. The
+  cursor is a thin bar while typing and a block otherwise, as at the prompt.
+  The mouse works: the wheel scrolls, a click moves the cursor, a drag
+  selects or resizes a split; Option-drag (Shift on Linux) selects with the
+  terminal instead.
 
 - **Line numbers are relative**, with the real number on the current line:
   the number beside a line is the count to type, `7j` or `d3k`.

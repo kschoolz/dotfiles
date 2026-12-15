@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Type into a real interactive shell and check what comes back.
 
-Usage: shell_session.py bash|zsh
+Usage: shell_session.py bash|zsh|editrc
+       shell_session.py tmux SOCKET
 
 The settings in this repo only show themselves in an interactive shell on a
 terminal: the prompt, the vi keys, the (ins)/(cmd) marker. So this starts the
@@ -12,13 +13,16 @@ prepared (makelink.sh already run, ~/.shellrc.local setting LOCAL_MARK=yes).
 Every wait is "until this text appears, or fail after a timeout", never a
 fixed sleep, so a slow CI machine makes the test slower, not flaky.
 """
+import fcntl
 import os
 import pty
 import re
 import select
 import shutil
+import struct
 import subprocess
 import sys
+import termios
 import time
 
 # Color codes, cursor movement and carriage returns: noise for our purposes.
@@ -121,6 +125,8 @@ def main():
     home = os.environ["HOME"]
     if name == "editrc":
         return editrc()
+    if name == "tmux":
+        return tmux(sys.argv[2])
 
     # The (ins)/(cmd) marker in bash is drawn by readline 7 or newer, which
     # arrived with bash 4.4. macOS still ships bash 3.2, where the two inputrc
@@ -209,9 +215,17 @@ def main():
     # carry a color flag. The ls of macOS accepts GNU's --color=auto but then
     # ignores LS_COLORS, and stays plain unless the terminal sets COLORTERM
     # (this test terminal, like Terminal.app, does not). GNU ls writes bold
-    # cyan as 01;36, BSD ls writes LSCOLORS' "g" as 36.
+    # cyan as 01;36, BSD ls writes LSCOLORS' "G" as bold, then 36.
     sh.run("ls -d /usr", "END3")
-    check(re.search(r"\x1b\[(01;)?36m/usr", sh.last_raw), "ls shows a directory in cyan on a terminal")
+    check(re.search(r"\x1b\[(01;36m|1m\x1b\[36m)/usr", sh.last_raw), "ls shows a directory in bold cyan on a terminal")
+    # The same colors on every system: a program is bold green with either
+    # ls. A file made here, because /bin/sh and its like are links on Linux.
+    sh.run("touch a-program && chmod +x a-program && ls -d a-program", "END3b")
+    check(re.search(r"\x1b\[(01;32m|1m\x1b\[32m)a-program", sh.last_raw), "ls shows a program in bold green on a terminal")
+
+    # Ctrl-S must reach the programs, not freeze the terminal.
+    out = sh.run("stty -a", "END3c")
+    check(re.search(r"(^|\s)-ixon\b", out), "Ctrl-S is not the terminal's stop key (stty -ixon)")
 
     out = sh.run("ls -d /usr /bin | wc -l", "END4")
     check(re.search(r"^\s*2\s*$", out, re.MULTILINE), "ls into a pipe gives one name per line")
@@ -318,6 +332,78 @@ def main():
     login.wait_exit()
 
     print(f"  {name}: all checks passed")
+
+
+def tmux(socket):
+    """The mouse wheel under tmux, which no option shows: it takes a tmux with
+    a terminal attached, and wheel events arriving from that terminal. tmux
+    runs on the socket tests/run.sh names (and cleans up after a failure);
+    what a pane shows is read with capture-pane, not from the terminal."""
+    home = os.environ["HOME"]
+    repo = f"{home}/dotfiles/config_files"
+
+    def tm(*args):
+        return subprocess.run(["tmux", "-S", socket, *args], capture_output=True, text=True).stdout
+
+    with open(f"{home}/long.txt", "w") as f:
+        f.write("".join(f"line {n}\n" for n in range(1, 601)))
+    client = Shell(["tmux", "-S", socket, "-f", f"{repo}/tmux.conf", "new-session", "-s", "mouse", "sleep 300"])
+    fcntl.ioctl(client.fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
+
+    def settle(seconds=0.3):
+        end = time.time() + seconds
+        while time.time() < end:
+            client._read(0.05)
+
+    def top():
+        lines = [line for line in tm("capture-pane", "-p").split("\n") if line.strip()]
+        return lines[0].strip() if lines else ""
+
+    def window(command, shows):
+        """Open a window running command and wait until its first line shows."""
+        tm("new-window", "-t", "mouse", command)
+        deadline = time.time() + 15
+        while not re.search(shows, top()):
+            if time.time() > deadline:
+                sys.exit(f"FAIL: {command} did not come up in a tmux window\n  top line: {top()!r}")
+            settle(0.1)
+        settle()
+
+    def wheel(down, notches=3):
+        # What a terminal sends for one notch of the wheel over column 10,
+        # row 10 (SGR mouse reporting): button 64 is up, 65 is down.
+        for _ in range(notches):
+            client.send(f"\x1b[<{65 if down else 64};10;10M", pause=0.05)
+        settle()
+
+    deadline = time.time() + 15
+    while tm("display-message", "-p", "#{session_name}").strip() != "mouse":
+        if time.time() > deadline:
+            sys.exit("FAIL: tmux did not start with a terminal attached")
+        settle(0.1)
+
+    window(f"less {home}/long.txt", r"^line 1$")
+    wheel(down=True)
+    check(re.fullmatch(r"line ([2-9]|\d\d)", top()) and tm("display-message", "-p", "#{pane_in_mode}").strip() == "0",
+          f"the wheel scrolls less itself, not tmux's history over it (top line now: {top()!r})")
+
+    # Debian's small vim (vim-tiny) is built without the mouse.
+    if shutil.which("vim") and "+mouse" in subprocess.run(["vim", "--version"], capture_output=True, text=True).stdout:
+        window(f"vim -N -u {repo}/vimrc {home}/long.txt", r"line 1\b")
+        wheel(down=True)
+        check(tm("display-message", "-p", "#{mouse_any_flag}").strip() == "1" and not re.search(r"line 1\b", top()),
+              f"vim takes the wheel itself and scrolls (top line now: {top()!r})")
+    else:
+        print("  no vim with mouse support here: its part is skipped")
+
+    # Not a full-screen program: the wheel scrolls back through the pane.
+    window(f"cat {home}/long.txt; sleep 300", r"^line \d+$")
+    wheel(down=False, notches=1)
+    check(tm("display-message", "-p", "#{pane_in_mode}").strip() == "1",
+          "at a prompt the wheel scrolls back through the pane's history")
+
+    tm("kill-server")
+    client.wait_exit()
 
 
 def editrc():

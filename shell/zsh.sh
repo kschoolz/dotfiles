@@ -18,6 +18,9 @@ KEYTIMEOUT=5
 
 # The emacs keys worth having while typing. zsh's vi insert mode drops them:
 # Ctrl-R only redraws the line, Ctrl-A and Ctrl-E type nothing useful.
+# zsh's line editor has its own switch for Ctrl-S and Ctrl-Q as "stop" and
+# "go on", apart from the terminal's (common.sh turns that one off).
+unsetopt flow_control
 bindkey '^R' history-incremental-search-backward
 bindkey '^A' beginning-of-line
 bindkey '^E' end-of-line

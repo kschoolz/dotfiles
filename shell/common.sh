@@ -42,8 +42,10 @@ fi
 # Colors
 #---------------------------------------------------------------------
 # Make sure LS colors are set for dark/black background: directories in bold
-# cyan. GNU ls (Linux, or coreutils on the Mac) and BSD ls (stock macOS) take
-# different flags and different color variables, so ask the ls we actually have.
+# cyan, and everything else as GNU ls colors it (links bold cyan, programs
+# bold green), so that a color means the same on the Mac as on Linux. GNU ls
+# (Linux, or coreutils on the Mac) and BSD ls (stock macOS) take different
+# flags and different color variables, so ask the ls we actually have.
 # Only GNU ls answers --version. Accepting --color proves nothing: the ls of
 # current macOS accepts it as well, yet still reads LSCOLORS rather than
 # LS_COLORS, and with --color=auto it stays plain unless the terminal happens
@@ -55,7 +57,14 @@ if command ls --version >/dev/null 2>&1; then
     alias ls='ls --color=auto'
 else
     export CLICOLOR=1
-    export LSCOLORS=gxBxhxDxfxhxhxhxhxcxcx
+    # GNU's default colors in BSD's notation, one pair of letters per kind of
+    # file: folder, link, socket, pipe, program, block device, character
+    # device, setuid, setgid, and the two kinds of folder anyone may write to.
+    export LSCOLORS=GxGxFxdaCxDaDahbadacec
+    # The same once more in GNU's notation. BSD ls does not read it, but tab
+    # completion in bash and zsh and `tree` do, and would otherwise color
+    # their lists differently from ls.
+    export LS_COLORS='di=01;36:ln=01;36:so=01;35:pi=40;33:ex=01;32:bd=40;33;01:cd=40;33;01:su=37;41:sg=30;43:tw=30;42:ow=34;42'
     # -G alone. The -C this alias used to carry forces columns into a pipe as
     # well as onto the screen, so `ls | wc -l` counted rows of names.
     alias ls='ls -G'
@@ -122,3 +131,10 @@ EOF
 #---------------------------------------------------------------------
 # Other
 #---------------------------------------------------------------------
+# Ctrl-S and Ctrl-Q belong to the programs, not to the terminal. Left alone,
+# the terminal reads Ctrl-S as "stop the output": pressed by habit in vim, or
+# by accident, it freezes the window until someone thinks of Ctrl-Q. Only
+# when there is a terminal to set (not inside a pipe).
+if [ -t 0 ]; then
+    stty -ixon 2>/dev/null
+fi
