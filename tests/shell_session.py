@@ -391,7 +391,10 @@ def tm_command(name, home):
         sh.send("tm\r")
         wait_for("tm starts the project's session and attaches to it",
                  lambda: tmx("list-sessions", "-F", "#{session_name} #{session_attached}") == "my_site 1")
-        where = tmx("display-message", "-p", "-t", "=my_site:", "#{pane_current_path}")
+        # session_path: the folder the session was started with. Asked instead
+        # of where the pane's shell is, which tmux reads from the process and
+        # which is not yet settled in the first moment of a new session.
+        where = tmx("display-message", "-p", "-t", "=my_site:", "#{session_path}")
         check(os.path.realpath(where) == os.path.realpath(f"{home}/proj/my.site"),
               f"a session named after the repository starts at its top folder (it is in {where!r})")
         check(True, "tm with no name enters the session of the git repository around it")
@@ -400,7 +403,7 @@ def tm_command(name, home):
         type_in_pane("my_site", "cd / && tm other")
         wait_for("tm NAME inside tmux switches this terminal to that session",
                  lambda: tmx("list-clients", "-F", "#{client_session}") == "other")
-        check(tmx("display-message", "-p", "-t", "=other:", "#{pane_current_path}") == "/",
+        check(tmx("display-message", "-p", "-t", "=other:", "#{session_path}") == "/",
               "a session with a name starts in the current folder")
         # The name exactly: "oth" is its own session, not a short way to "other".
         type_in_pane("other", "tm oth")
