@@ -325,8 +325,12 @@ def editrc():
     which ~/.editrc switches on. Each types a line without its first letter,
     then Esc, 0 (start of line), i and the letter: in vi mode that repairs the
     line, otherwise the keys land in it and it fails."""
+    # sqlite3's prompt was "sqlite> " up to 3.53; the 3.54 of macOS 27 names
+    # the version and the database instead ("SQLite-3.54 in-memory-> ") and
+    # draws a box around results, hence -list: the answer alone on a line, as
+    # older versions print it anyway.
     for argv, prompt, line, first in (
-        (["/usr/bin/sqlite3"], r"sqlite> ", "elect 34;", "s"),
+        (["/usr/bin/sqlite3", "-list"], r"(sqlite|SQLite-[\d.]+ [^>\n]*-)> ", "elect 34;", "s"),
         (["/usr/bin/python3", "-q"], r">>> ", "rint(34)", "p"),
     ):
         if not os.path.exists(argv[0]):
