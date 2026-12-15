@@ -41,7 +41,7 @@ LAST = r"\n(\((ins|cmd)\) )?[$#] "
 
 
 class Shell:
-    def __init__(self, argv):
+    def __init__(self, argv, extra_env=None):
         env = {
             "HOME": os.environ["HOME"],
             # A made-up folder in front, to see what the repo puts ahead of
@@ -58,6 +58,7 @@ class Shell:
             # completion is not what these checks are about.
             "skip_global_compinit": "1",
         }
+        env.update(extra_env or {})
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
             os.chdir(env["HOME"])
@@ -223,6 +224,10 @@ def main():
     sh.run("touch a-program && chmod +x a-program && ls -d a-program", "END3b")
     check(re.search(r"\x1b\[(01;32m|1m\x1b\[32m)a-program", sh.last_raw), "ls shows a program in bold green on a terminal")
 
+    # fzf is told to use the terminal's colors, once, however deep the shell.
+    out = sh.run(f'{name} -ic \'echo "F=$FZF_DEFAULT_OPTS"\' 2>/dev/null', "END3d")
+    check(len(re.findall(r"--color=16", out.split("F=")[-1])) == 1, "fzf uses the terminal's colors, set once even in a shell inside a shell")
+
     # Ctrl-S must reach the programs, not freeze the terminal.
     out = sh.run("stty -a", "END3c")
     check(re.search(r"(^|\s)-ixon\b", out), "Ctrl-S is not the terminal's stop key (stty -ixon)")
@@ -330,6 +335,14 @@ def main():
     check("Welcome back" in start, "a login shell prints the greeting")
     login.send("exit\r")
     login.wait_exit()
+
+    # Inside tmux every new pane is a login shell too; no greeting at each.
+    # $TMUX is how a shell knows it is in tmux; no tmux needs to run for this.
+    pane = Shell([name, "-l"], {"TMUX": "/tmp/tmux-test/default,1,0"})
+    start = pane.expect(PROMPT, f"a login {name} inside tmux reaches the prompt")
+    check("Welcome back" not in start, "inside tmux a login shell does not repeat the greeting")
+    pane.send("exit\r")
+    pane.wait_exit()
 
     print(f"  {name}: all checks passed")
 

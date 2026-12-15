@@ -293,6 +293,10 @@ What `vimrc` sets, not vim itself:
   The mouse works: the wheel scrolls, a click moves the cursor, a drag
   selects or resizes a split; Option-drag (Shift on Linux) selects with the
   terminal instead.
+- **`y`, `d` and `p` use the system clipboard**, like `y` in tmux's copy
+  mode: yank in vim, Cmd-V anywhere, and the other way round. Only where vim
+  is built with clipboard support (the Mac's is; most servers' are not).
+  `"_dd` deletes a line without putting it on the clipboard.
 
 - **Line numbers are relative**, with the real number on the current line:
   the number beside a line is the count to type, `7j` or `d3k`.

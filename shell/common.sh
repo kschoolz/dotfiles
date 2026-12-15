@@ -70,6 +70,17 @@ else
     alias ls='ls -G'
 fi
 
+# fzf (Ctrl-R, Ctrl-T, zi) draws its list in the terminal's own 16 colors
+# instead of a fixed set of its own, so it follows the terminal's palette like
+# everything else here: the line under the cursor on dark grey in bright
+# white, the letters that matched in yellow, the prompt and pointer in the
+# bright cyan of the shell prompt. In front of whatever the machine has set
+# itself, because fzf lets the later option win. The test keeps a shell
+# started from a shell from adding it twice.
+case ${FZF_DEFAULT_OPTS:-} in
+    *--color=16*) ;;
+    *) export FZF_DEFAULT_OPTS="--color=16,fg+:15,bg+:8,hl:3,hl+:11,prompt:14,pointer:14,info:7,marker:10,spinner:14,header:12${FZF_DEFAULT_OPTS:+ $FZF_DEFAULT_OPTS}" ;;
+esac
 #---------------------------------------------------------------------
 # Aliases
 #---------------------------------------------------------------------

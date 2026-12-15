@@ -59,3 +59,14 @@ if has('mouse')
         set ttymouse=sgr
     endif
 endif
+
+" y, d and p use the system clipboard, as y does in tmux's copy mode: what is
+" yanked here can be pasted in any other program, and the other way round.
+" unnamedplus is the clipboard of Linux desktops, unnamed the one of macOS.
+" A vim built without clipboard support (most servers) keeps its own
+" registers, as before.
+if has('unnamedplus')
+    set clipboard=unnamedplus
+elseif has('clipboard')
+    set clipboard=unnamed
+endif

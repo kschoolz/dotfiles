@@ -347,12 +347,12 @@ if command -v vim >/dev/null 2>&1; then
     new_home
     # -es: no screen, commands only. cquit ends vim with a failure; v:errmsg
     # holds the last error, so a line of the vimrc that this vim rejects
-    # shows up here. A vim built without the mouse (Debian's vim-tiny) is
-    # excused from having it on.
+    # shows up here. A vim built without the mouse or without the clipboard
+    # (Debian's vim-tiny; most vims on servers) is excused from having it on.
     vim -N -u "$HOME/dotfiles/config_files/vimrc" -es \
-        -c 'if v:errmsg != "" || !&ttimeout || &ttimeoutlen != 50 || &t_SI !~ "6 q" || (has("mouse") && &mouse !=# "a") | cquit | endif' \
-        -c 'qa!' </dev/null || fail "vim rejects a line of vimrc, or lacks the short Esc wait, the cursor shapes or the mouse"
-    ok "vim reads vimrc; Esc waits 50 ms, the cursor shows the mode, the mouse is on"
+        -c 'if v:errmsg != "" || !&ttimeout || &ttimeoutlen != 50 || &t_SI !~ "6 q" || (has("mouse") && &mouse !=# "a") || (has("clipboard") && &clipboard !~ "unnamed") | cquit | endif' \
+        -c 'qa!' </dev/null || fail "vim rejects a line of vimrc, or lacks the short Esc wait, the cursor shapes, the mouse or the clipboard"
+    ok "vim reads vimrc; Esc waits 50 ms, the cursor shows the mode, the mouse and the clipboard are on"
 else
     echo "  vim is not installed here: skipped"
 fi

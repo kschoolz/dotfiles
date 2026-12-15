@@ -68,7 +68,7 @@ keep it so:
 | Rule | iTerm2 | tmux | bash and zsh | vim |
 |---|---|---|---|---|
 | A dark background | Tango Dark | a dark grey status line | prompt and `ls` colors chosen for it | `background=dark` |
-| The same color for the same thing | | machine name in bold cyan | machine name in bold cyan; `ls` colors alike on macOS and Linux | |
+| The same color for the same thing | | machine name in bold cyan | machine name in bold cyan; `ls` colors alike on macOS and Linux; fzf in the terminal's 16 colors | |
 | vi keys | | copy mode, command line | command line | |
 | `Esc` acts at once | sends it at once | waits 10 ms | waits 50 ms | waits 50 ms |
 | The cursor shows the mode: thin bar typing, block otherwise | draws it | passes it on | sets it | sets it |
@@ -76,15 +76,15 @@ keep it so:
 | The wheel scrolls what is under it | | history, or arrow keys to `less` and `man` | | its own buffer |
 | 100,000 lines kept | scrollback | per pane | history | |
 | New panes, tabs and windows start in the current folder | tabs and splits | windows and panes | | |
-| A copy reaches the system clipboard | selection | `y`, drag | | not set: see below |
+| A copy reaches the system clipboard | selection | `y`, drag | | `y`, `d` (where vim is built with clipboard support) |
 | `Ctrl-S` goes to the program | | | `stty -ixon` | |
 
 Known seams, left as they are on purpose:
 
 - `Ctrl-A` is tmux's prefix and the shell's "start of line"; inside tmux the
   second is `Ctrl-A Ctrl-A`.
-- vim's `y` stays inside vim. `"+y` copies to the system clipboard; making
-  every yank and delete do so (`set clipboard=unnamed`) is a matter of taste.
+- The greeting of a login shell is not printed inside tmux, where every pane
+  is one.
 - Panes are moved between with `Ctrl-A h j k l`, vim's own windows with
   `Ctrl-W h j k l`: two sets, because the single-key schemes for both take
   `Ctrl-L` and `Ctrl-K` away from the shell.

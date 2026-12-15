@@ -19,16 +19,12 @@ brew "ipython"
 brew "lsusb"
 # Control external displays (USB-C/DisplayPort Alt Mode) using DDC/CI on M1 Macs
 brew "m1ddc"
-# Ambitious Vim-fork focused on extensibility and agility
-brew "neovim"
 # JSON for modern C++
 brew "nlohmann-json"
 # Port scanning utility for large networks
 brew "nmap"
 # Open-source, cross-platform JavaScript runtime environment
 brew "node"
-# Cross-shell prompt for astronauts
-brew "starship"
 # Terminal multiplexer
 brew "tmux"
 # Executes a program periodically, showing output fullscreen

@@ -109,8 +109,10 @@ PS2="->"
 # start out with the thin bar. (bash 4.4 or newer, as for the marker itself.)
 PS0='\e[0 q'
 
-# Login shells only (a new terminal on the Mac, an ssh session on Linux)
-shopt -q login_shell && echo -e "Welcome back Mr.Schooley\n"
+# Login shells only (a new terminal on the Mac, an ssh session on Linux), and
+# not inside tmux: there every new pane and window is a login shell as well,
+# and a greeting at each split is noise.
+shopt -q login_shell && [ -z "${TMUX:-}" ] && echo -e "Welcome back Mr.Schooley\n"
 
 # This machine's own settings and anything private. Last, so it can override.
 # Written as if/fi, not `[ -r ... ] && .`: as the last line of the file a failed

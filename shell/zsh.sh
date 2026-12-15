@@ -145,8 +145,10 @@ setopt prompt_subst
 PROMPT=$'%B%F{cyan}(%m)%F{white}:%F{red}(${prompt_time})%F{magenta}:%F{yellow}(%~)%F{white}${_dp_git:+:}%F{green}${_dp_git}%F{red}%(?.. [%?])%F{white}\n${vi_mode} %(!.#.$) %f%b'
 PS2="->"
 
-# Login shells only (a new terminal on the Mac, an ssh session on Linux)
-[[ -o login ]] && print "Welcome back Mr.Schooley\n"
+# Login shells only (a new terminal on the Mac, an ssh session on Linux), and
+# not inside tmux: there every new pane and window is a login shell as well,
+# and a greeting at each split is noise.
+[[ -o login && -z ${TMUX:-} ]] && print "Welcome back Mr.Schooley\n"
 
 # This machine's own settings and anything private. Last, so it can override.
 # if/fi so that a missing file does not leave exit code 1 for the first prompt.
